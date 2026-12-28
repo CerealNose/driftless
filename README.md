@@ -13,14 +13,28 @@ Driftless replaces flaky Linux Bluetooth A2DP/HFP stacks and range limits with a
 
 ---
 
+## Download Latest Release (`v1.0.0`)
+
+Grab the prebuilt installers directly from [**GitHub Releases (`v1.0.0`)**](https://github.com/avik-goon/driftless/releases/tag/v1.0.0):
+
+| Platform | Package | Direct Download |
+| :--- | :--- | :--- |
+| **Ubuntu / Debian (64-bit `amd64`)** | PC Daemon + GTK3 Tray (`.deb`) | [**Download `driftless-pc_1.0.0_amd64.deb`**](https://github.com/avik-goon/driftless/releases/download/v1.0.0/driftless-pc_1.0.0_amd64.deb) |
+| **Android 8.0+ (API 26–35)** | Signed Release App (`.apk`) | [**Download `app-release.apk`**](https://github.com/avik-goon/driftless/releases/download/v1.0.0/app-release.apk) |
+
+> **Tip:** Browse all versions and checksums/notes on the [Releases page](https://github.com/avik-goon/driftless/releases).
+
+---
+
 ## Table of Contents
 
+- [Download Latest Release (`v1.0.0`)](#download-latest-release-v100)
 - [Why Driftless?](#why-driftless)
 - [Key Features](#key-features)
 - [How It Works (Architecture & Protocol)](#how-it-works-architecture--protocol)
 - [Quick Start](#quick-start)
-  - [1. Install or Build on Ubuntu / Debian (`pc/`)](#1-install-or-build-on-ubuntu--debian-pc)
-  - [2. Build & Install on Android (`android/`)](#2-build--install-on-android-android)
+  - [1. Install on Ubuntu / Debian (`pc/`)](#1-install-on-ubuntu--debian-pc)
+  - [2. Install or Build on Android (`android/`)](#2-install-or-build-on-android-android)
 - [Pairing & Everyday Usage](#pairing--everyday-usage)
 - [CLI Reference (`driftless-pc`)](#cli-reference-driftless-pc)
 - [Project Structure](#project-structure)
@@ -90,21 +104,43 @@ git clone https://github.com/avik-goon/driftless.git
 cd driftless
 ```
 
-### 1. Install or Build on Ubuntu / Debian (`pc/`)
+### 1. Install on Ubuntu / Debian (`pc/`)
 
-#### Option A: Build and Install the `.deb` Package (Recommended for Ubuntu/Debian)
+#### Option A: Install the Prebuilt `.deb` Package (Recommended)
+
+Use **`apt install ./`** (rather than `dpkg -i`) so Ubuntu/Debian automatically downloads and configures all required audio, GTK3 tray, and QR dependencies in one command:
 
 ```bash
-cd pc
-./packaging/build_deb.sh
-sudo apt install ./dist/driftless-pc_1.0.0_amd64.deb
+wget https://github.com/avik-goon/driftless/releases/download/v1.0.0/driftless-pc_1.0.0_amd64.deb
+sudo apt update
+sudo apt install -y ./driftless-pc_1.0.0_amd64.deb
 ```
 
 Launch **Driftless Audio Bridge** from your desktop application menu or run `driftless-tray` in a terminal.
 
-#### Option B: Build from Source with CMake
+#### Linux PC Dependencies (for `.deb` / `dpkg -i` / Manual Setup)
 
-**Prerequisites (Ubuntu/Debian):**
+If you prefer installing via `sudo dpkg -i driftless-pc_1.0.0_amd64.deb` or want to pre-install all runtime dependencies manually, install:
+
+```bash
+sudo apt update
+sudo apt install -y \
+  libc6 libstdc++6 libpulse0 pulseaudio-utils pipewire-pulse \
+  python3 python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 \
+  gir1.2-notify-0.7 python3-qrcode python3-pil
+```
+
+- **Audio backend:** `pipewire-pulse` (modern Ubuntu/Debian) or `pulseaudio` (`libpulse0` + `pulseaudio-utils` for virtual sink & `pactl` routing).
+- **System tray & QR pairing UI:** `python3`, `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1`, `gir1.2-notify-0.7`, `python3-qrcode`, `python3-pil`.
+- **Opus codec:** Statically compiled into `driftless-pc` inside the `.deb`, so no extra `libopus` package is required for the prebuilt `.deb`.
+- **Fixing `dpkg -i` dependency errors:** If `sudo dpkg -i driftless-pc_1.0.0_amd64.deb` reports missing packages, run:
+  ```bash
+  sudo apt-get install -f -y
+  ```
+
+#### Option B: Build the `.deb` Package or Binary from Source
+
+**Build Prerequisites (Ubuntu/Debian):**
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake pkg-config libopus-dev libpulse-dev \
@@ -113,9 +149,14 @@ sudo apt install -y build-essential cmake pkg-config libopus-dev libpulse-dev \
 ```
 *(Note: If `libopus-dev` is not installed, CMake automatically fetches Xiph Opus `v1.5.2` via `FetchContent`.)*
 
-**Compile & Run:**
+**Build `.deb` locally or compile directly:**
 ```bash
+# Build local .deb package:
 cd pc
+./packaging/build_deb.sh
+sudo apt install -y ./dist/driftless-pc_1.0.0_amd64.deb
+
+# Or compile and run without installing system-wide:
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 
@@ -128,7 +169,17 @@ cmake --build build -j"$(nproc)"
 
 ---
 
-### 2. Build & Install on Android (`android/`)
+### 2. Install or Build on Android (`android/`)
+
+#### Option A: Install Prebuilt APK (Recommended)
+
+Download [**`app-release.apk`**](https://github.com/avik-goon/driftless/releases/download/v1.0.0/app-release.apk) directly on your Android 8.0+ phone and open it to install, or install via ADB:
+
+```bash
+adb install -r app-release.apk
+```
+
+#### Option B: Build from Source
 
 **Requirements:**
 - Android Studio / Android SDK (`compileSdk 35`, `minSdk 26` / Android 8.0+)
