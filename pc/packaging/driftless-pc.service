@@ -1,0 +1,12 @@
+[Unit]
+Description=Driftless Zero-Lag PC Audio Bridge
+After=pipewire-pulse.service pulseaudio.service network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/Projects/free-sound/pc/build/driftless-pc
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

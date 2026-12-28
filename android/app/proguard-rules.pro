@@ -1,0 +1,2 @@
+-keep class com.driftless.audio.nativeengine.NativeAudioBridge { *; }
+-keep class com.driftless.audio.nativeengine.TelemetrySnapshot { *; }

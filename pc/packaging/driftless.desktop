@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Driftless Audio Bridge
+GenericName=Zero-Lag Wi-Fi & Tailscale Audio Bridge
+Comment=Stream PC audio over Wi-Fi or Tailscale to your Android phone's Bluetooth headset
+Exec=/usr/bin/driftless-tray
+Icon=driftless
+Terminal=false
+Categories=AudioVideo;Audio;Network;
+StartupNotify=false
+Keywords=audio;bluetooth;wifi;tailscale;stream;headset;
