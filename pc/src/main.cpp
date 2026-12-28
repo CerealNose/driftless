@@ -2,6 +2,7 @@
 #include "opus_codec.hpp"
 #include "protocol.hpp"
 #include "pulse_capture.hpp"
+#include "pulse_mic.hpp"
 
 #include <atomic>
 #include <csignal>
@@ -88,6 +89,8 @@ void print_usage() {
               << "  --private             Omit pairing token from LAN discovery beacons\n"
               << "  --bitrate <bps>       Initial Opus bitrate 48000..320000 (default: 192000)\n"
               << "  --no-virtual-sink     Tap current speaker monitor instead of muting PC speakers\n"
+              << "  --no-mic              Disable virtual PC microphone (Driftless_Phone_Mic)\n"
+              << "  --mic-default         Set Driftless_Phone_Mic as system default input source\n"
               << "  --no-fec              Disable Opus In-Band FEC on poor connections\n"
               << "  --json-status         Emit machine-readable JSON telemetry every 500 ms\n"
               << "  --help                Show this help\n";
@@ -104,6 +107,8 @@ int main(int argc, char** argv) {
     bool private_discovery = false;
     int bitrate = 192000;
     bool use_virtual_sink = true;
+    bool enable_mic = true;
+    bool mic_default = false;
     bool allow_fec = true;
     bool json_status = false;
 
@@ -124,6 +129,10 @@ int main(int argc, char** argv) {
             bitrate = std::stoi(argv[++i]);
         } else if (arg == "--no-virtual-sink") {
             use_virtual_sink = false;
+        } else if (arg == "--no-mic") {
+            enable_mic = false;
+        } else if (arg == "--mic-default") {
+            mic_default = true;
         } else if (arg == "--no-fec") {
             allow_fec = false;
         } else if (arg == "--json-status") {
@@ -169,6 +178,18 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    driftless::PulseMic virtual_mic;
+    if (enable_mic) {
+        if (virtual_mic.start(mic_default, err)) {
+            sender.set_mic_callback([&virtual_mic](uint32_t seq, uint8_t flags,
+                                                   const uint8_t* data, uint16_t len) {
+                virtual_mic.push_opus_frame(seq, flags, data, len);
+            });
+        } else {
+            std::cerr << "Warning: virtual mic unavailable: " << err << "\n";
+        }
+    }
+
     std::string lan_ip = sender.primary_lan_ip();
     std::string ts_ip = sender.tailscale_ip();
     std::string hex_tok = to_hex_token(token);
@@ -183,12 +204,14 @@ int main(int argc, char** argv) {
                   << ts_ip << "\",\"port\":" << port << ",\"token\":\"" << hex_tok
                   << "\",\"hostname\":\"" << sender.hostname() << "\",\"uri\":\"" << uri.str()
                   << "\",\"virtual_sink\":" << (capture.is_virtual_sink_active() ? "true" : "false")
+                  << ",\"virtual_mic\":" << (virtual_mic.is_active() ? "true" : "false")
                   << ",\"private\":" << (private_discovery ? "true" : "false") << "}" << std::endl;
     } else {
         std::cout << "=====================================================\n"
                   << " Driftless PC Audio Bridge (Zero-Lag Mode)\n"
                   << "=====================================================\n"
                   << " Audio Source : " << capture.active_source_name() << "\n"
+                  << " Virtual Mic  : " << (virtual_mic.is_active() ? "Driftless_Phone_Mic" : "(disabled)") << "\n"
                   << " LAN IP       : " << lan_ip << ":" << port << "\n"
                   << " Tailscale IP : " << (ts_ip.empty() ? "(not detected)" : ts_ip + ":" + std::to_string(port)) << "\n"
                   << " Session Token: " << hex_tok
@@ -245,7 +268,9 @@ int main(int argc, char** argv) {
                           << (encoder.current_bitrate_bps() / 1000) << ",\"fec\":"
                           << (encoder.fec_enabled() ? "true" : "false") << ",\"poor_signal\":"
                           << (tel.poor_signal ? "true" : "false") << ",\"buffer_ms\":"
-                          << tel.buffer_fill_ms << ",\"late_drops\":" << tel.late_drops_total << "}"
+                          << tel.buffer_fill_ms << ",\"late_drops\":" << tel.late_drops_total
+                          << ",\"mic_rx\":" << (virtual_mic.is_receiving_audio() ? "true" : "false")
+                          << "}"
                           << std::endl;
             } else if (tel.connected) {
                 std::cout << "\r[" << (tel.via_tailscale ? "Tailscale" : "LAN") << " "
@@ -253,6 +278,7 @@ int main(int argc, char** argv) {
                           << rtt_ms << "ms | Jitter: " << jit_ms << "ms | Loss: " << loss_pct
                           << "% | Opus: " << (encoder.current_bitrate_bps() / 1000) << "kbps"
                           << (encoder.fec_enabled() ? "+FEC" : "")
+                          << (virtual_mic.is_receiving_audio() ? " | Mic:RX" : "")
                           << (tel.poor_signal ? "  [POOR SIGNAL!]" : "                ")
                           << std::flush;
             }
@@ -260,7 +286,9 @@ int main(int argc, char** argv) {
     }
 
     capture.stop();
+    sender.set_mic_callback(nullptr);
     sender.close_sockets();
+    virtual_mic.stop();
     if (!json_status) {
         std::cout << "\nRestored original PC audio output. Goodbye!\n";
     }

@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <netinet/in.h>
 #include <string>
@@ -42,8 +43,12 @@ public:
     NetSender(const NetSender&) = delete;
     NetSender& operator=(const NetSender&) = delete;
 
+    using MicPacketCallback =
+        std::function<void(uint32_t seq, uint8_t flags, const uint8_t* data, uint16_t len)>;
+
     bool init(uint16_t listen_port, uint64_t session_token, const std::string& fixed_target_ip,
               bool private_discovery, std::string& error_out);
+    void set_mic_callback(MicPacketCallback cb);
     void close_sockets();
 
     // Sends an audio packet to the currently active client (if connected).
@@ -85,6 +90,8 @@ private:
 
     std::atomic<bool> running_{false};
     std::thread ctrl_thread_;
+    std::mutex mic_cb_mutex_;
+    MicPacketCallback mic_cb_;
 };
 
 } // namespace driftless

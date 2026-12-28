@@ -57,13 +57,36 @@ Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeSetTargetBufferMs(
     }
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeSetMicEnabled(
+    JNIEnv*, jobject, jboolean enabled, jint builtinMicDeviceId) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    if (!g_receiver) {
+        g_last_error = "Audio bridge is not started";
+        return JNI_FALSE;
+    }
+    std::string err;
+    bool ok = g_receiver->set_mic_enabled(enabled == JNI_TRUE, static_cast<int>(builtinMicDeviceId), err);
+    if (!ok) g_last_error = err;
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeSetMicMuted(JNIEnv*, jobject,
+                                                                          jboolean muted) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    if (g_receiver) {
+        g_receiver->set_mic_muted(muted == JNI_TRUE);
+    }
+}
+
 JNIEXPORT void JNICALL
 Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeGetTelemetry(JNIEnv* env, jobject,
                                                                            jlongArray outArray) {
     if (!outArray) return;
     jsize len = env->GetArrayLength(outArray);
     if (len < 10) return;
-    jlong vals[11]{};
+    jlong vals[14]{};
     {
         std::lock_guard<std::mutex> lock(g_engine_mutex);
         if (g_receiver) {
@@ -79,9 +102,13 @@ Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeGetTelemetry(JNIEn
             vals[8] = s.packets_rx;
             vals[9] = s.output_latency_ms_x10;
             vals[10] = s.target_buffer_ms;
+            vals[11] = s.mic_active ? 1 : 0;
+            vals[12] = s.mic_muted ? 1 : 0;
+            vals[13] = s.mic_level_pct;
         }
     }
-    env->SetLongArrayRegion(outArray, 0, len >= 11 ? 11 : 10, vals);
+    jsize copy_len = len >= 14 ? 14 : (len >= 11 ? 11 : 10);
+    env->SetLongArrayRegion(outArray, 0, copy_len, vals);
 }
 
 JNIEXPORT jstring JNICALL

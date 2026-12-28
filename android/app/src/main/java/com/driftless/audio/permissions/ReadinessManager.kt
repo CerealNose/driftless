@@ -46,6 +46,19 @@ object ReadinessManager {
         }
     }
 
+    fun isRecordAudioGranted(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun getBuiltinMicDeviceId(context: Context): Int {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS)
+        return inputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }?.id ?: 0
+    }
+
     fun getHeadsetStatus(context: Context): HeadsetStatus {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)

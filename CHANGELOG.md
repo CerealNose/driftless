@@ -8,6 +8,15 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- **Phone Built-in Mic → PC Virtual Mic (`Driftless_Phone_Mic`):**
+  - Android captures 48 kHz mono audio explicitly from `TYPE_BUILTIN_MIC` via Oboe (`Unprocessed` / `Generic`, never `VoiceCommunication`/SCO) so Bluetooth headphones remain in high-quality **A2DP stereo** mode.
+  - Compresses mic audio using Opus VOIP (`40 kbps`, 10 ms mono frames with In-Band FEC) over UDP port `48500` (`kFlagMicUplink` / `kAudioProfileMono10ms`).
+  - Added **Phone Mic → PC** toggle, **Mute / Unmute** control (in-app and lock-screen notification), live RMS/peak input meter, `RECORD_AUDIO` + dynamic Android 14/15 `FOREGROUND_SERVICE_TYPE_MICROPHONE` handling, and speaker-echo prevention guard.
+  - PC (`pc/src/pulse_mic.cpp`) exposes `Driftless_Phone_Mic` via PipeWire/PulseAudio `module-null-sink` + `module-remap-source` with a hard-capped `30 ms` Drop-Over-Delay ring buffer, `--no-mic`, `--mic-default`, and tray menu toggles.
+
 ## [1.1.1] - 2026-12-28
 
 ### Changed
@@ -55,7 +64,8 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
   - Binary UDP Wire Protocol v1 specification (`PROTOCOL.md`).
   - MIT License (`LICENSE`, Copyright © 2026 Avik Goon), Usage Policy (`USAGE_POLICY.md`), SEO-friendly `README.md`, and `AGENTS.md`.
 
-[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/avik-goon/driftless/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/avik-goon/driftless/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/avik-goon/driftless/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/avik-goon/driftless/releases/tag/v1.0.0

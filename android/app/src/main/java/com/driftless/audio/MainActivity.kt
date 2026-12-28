@@ -55,6 +55,18 @@ class MainActivity : ComponentActivity() {
         refreshTrigger++
     }
 
+    private var onRecordAudioGranted: (() -> Unit)? = null
+
+    private val recordAudioLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        refreshTrigger++
+        if (granted) {
+            onRecordAudioGranted?.invoke()
+        }
+        onRecordAudioGranted = null
+    }
+
     private var onQrParsed: ((SavedHost) -> Unit)? = null
 
     private val qrLauncher = registerForActivityResult(ScanContract()) { result ->
@@ -91,7 +103,49 @@ class MainActivity : ComponentActivity() {
                 var portText by remember { mutableStateOf(initPort.toString()) }
                 var tokenHex by remember { mutableStateOf(initToken) }
                 var targetBufferMs by remember { mutableIntStateOf(HostStore.loadTargetBufferMs(this)) }
+                var micEnabled by remember { mutableStateOf(false) }
+                var micMuted by remember { mutableStateOf(false) }
                 var savedHosts by remember { mutableStateOf(HostStore.loadHosts(this)) }
+
+                val applyMicToggle: (Boolean) -> Unit = { wantOn ->
+                    if (!wantOn) {
+                        micEnabled = false
+                        if (uiState.running) {
+                            startService(
+                                Intent(this, AudioBridgeService::class.java).apply {
+                                    action = AudioBridgeService.ACTION_SET_MIC
+                                    putExtra(AudioBridgeService.EXTRA_MIC_ENABLED, false)
+                                    putExtra(AudioBridgeService.EXTRA_MIC_MUTED, micMuted)
+                                }
+                            )
+                        }
+                    } else if (ReadinessManager.isRecordAudioGranted(this)) {
+                        micEnabled = true
+                        if (uiState.running) {
+                            startService(
+                                Intent(this, AudioBridgeService::class.java).apply {
+                                    action = AudioBridgeService.ACTION_SET_MIC
+                                    putExtra(AudioBridgeService.EXTRA_MIC_ENABLED, true)
+                                    putExtra(AudioBridgeService.EXTRA_MIC_MUTED, micMuted)
+                                }
+                            )
+                        }
+                    } else {
+                        onRecordAudioGranted = {
+                            micEnabled = true
+                            if (uiState.running) {
+                                startService(
+                                    Intent(this, AudioBridgeService::class.java).apply {
+                                        action = AudioBridgeService.ACTION_SET_MIC
+                                        putExtra(AudioBridgeService.EXTRA_MIC_ENABLED, true)
+                                        putExtra(AudioBridgeService.EXTRA_MIC_MUTED, micMuted)
+                                    }
+                                )
+                            }
+                        }
+                        recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
 
                 onQrParsed = { parsed ->
                     hostIp = parsed.lanIp
@@ -130,6 +184,8 @@ class MainActivity : ComponentActivity() {
                     portText = portText,
                     tokenHex = tokenHex,
                     targetBufferMs = targetBufferMs,
+                    micEnabled = if (uiState.running) uiState.micEnabled else micEnabled,
+                    micMuted = if (uiState.running) uiState.micMuted else micMuted,
                     onHostIpChange = { hostIp = it },
                     onPortChange = { portText = it.filter(Char::isDigit) },
                     onTokenChange = { raw ->
@@ -143,6 +199,20 @@ class MainActivity : ComponentActivity() {
                                 Intent(this, AudioBridgeService::class.java).apply {
                                     action = AudioBridgeService.ACTION_UPDATE_BUFFER
                                     putExtra(AudioBridgeService.EXTRA_BUFFER_MS, ms)
+                                }
+                            )
+                        }
+                    },
+                    onMicToggle = applyMicToggle,
+                    onMicMuteToggle = {
+                        val nextMuted = !(if (uiState.running) uiState.micMuted else micMuted)
+                        micMuted = nextMuted
+                        if (uiState.running) {
+                            startService(
+                                Intent(this, AudioBridgeService::class.java).apply {
+                                    action = AudioBridgeService.ACTION_SET_MIC
+                                    putExtra(AudioBridgeService.EXTRA_MIC_ENABLED, uiState.micEnabled)
+                                    putExtra(AudioBridgeService.EXTRA_MIC_MUTED, nextMuted)
                                 }
                             )
                         }
@@ -163,6 +233,8 @@ class MainActivity : ComponentActivity() {
                                 putExtra(AudioBridgeService.EXTRA_PORT, port)
                                 putExtra(AudioBridgeService.EXTRA_TOKEN, tokenHex.trim())
                                 putExtra(AudioBridgeService.EXTRA_BUFFER_MS, targetBufferMs)
+                                putExtra(AudioBridgeService.EXTRA_MIC_ENABLED, micEnabled)
+                                putExtra(AudioBridgeService.EXTRA_MIC_MUTED, micMuted)
                             }
                             ContextCompat.startForegroundService(this, intent)
                         }

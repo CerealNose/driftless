@@ -173,6 +173,11 @@ bool NetSender::init(uint16_t listen_port, uint64_t session_token,
     return true;
 }
 
+void NetSender::set_mic_callback(MicPacketCallback cb) {
+    std::lock_guard<std::mutex> lock(mic_cb_mutex_);
+    mic_cb_ = std::move(cb);
+}
+
 void NetSender::close_sockets() {
     running_.store(false, std::memory_order_release);
     if (ctrl_thread_.joinable()) {
@@ -270,7 +275,7 @@ void NetSender::handle_telemetry_packet(const TelemetryPacket& pkt, const sockad
 
 void NetSender::poll_incoming(uint64_t now_us) {
     if (sock_fd_ < 0) return;
-    uint8_t buf[256];
+    uint8_t buf[sizeof(AudioPacketHeader) + kMaxPayloadBytes + 64];
     sockaddr_in from{};
     socklen_t from_len = sizeof(from);
 
@@ -281,7 +286,35 @@ void NetSender::poll_incoming(uint64_t now_us) {
         if (n == static_cast<ssize_t>(sizeof(TelemetryPacket))) {
             TelemetryPacket pkt{};
             std::memcpy(&pkt, buf, sizeof(pkt));
-            handle_telemetry_packet(pkt, from, now_us);
+            if (pkt.magic == kProtocolMagic && pkt.msg_type >= kMsgHello &&
+                pkt.msg_type <= kMsgServerAck) {
+                handle_telemetry_packet(pkt, from, now_us);
+                continue;
+            }
+        }
+        if (n >= static_cast<ssize_t>(sizeof(AudioPacketHeader))) {
+            AudioPacketHeader hdr{};
+            std::memcpy(&hdr, buf, sizeof(hdr));
+            if (hdr.magic == kProtocolMagic &&
+                (hdr.version_flags & kFlagMicUplink) != 0 &&
+                hdr.audio_profile == kAudioProfileMono10ms &&
+                hdr.session_token != 0 && hdr.session_token == session_token_ &&
+                hdr.payload_len <= kMaxPayloadBytes &&
+                n >= static_cast<ssize_t>(sizeof(AudioPacketHeader) + hdr.payload_len)) {
+                {
+                    std::lock_guard<std::mutex> lock(state_mutex_);
+                    if (has_peer_) telemetry_.last_heard_us = now_us;
+                }
+                MicPacketCallback cb;
+                {
+                    std::lock_guard<std::mutex> lock(mic_cb_mutex_);
+                    cb = mic_cb_;
+                }
+                if (cb) {
+                    cb(hdr.seq_num, hdr.version_flags, buf + sizeof(AudioPacketHeader),
+                       hdr.payload_len);
+                }
+            }
         }
     }
 

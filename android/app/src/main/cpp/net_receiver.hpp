@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_engine.hpp"
+#include "mic_capture.hpp"
 #include "protocol.hpp"
 
 #include <atomic>
@@ -24,6 +25,9 @@ struct LiveTelemetrySnapshot {
     uint32_t packets_rx = 0;
     uint32_t output_latency_ms_x10 = 0;
     uint32_t target_buffer_ms = 15;
+    bool mic_active = false;
+    bool mic_muted = false;
+    uint32_t mic_level_pct = 0;
 };
 
 class NetReceiver {
@@ -36,6 +40,9 @@ public:
     void stop();
     void set_target_buffer_ms(int ms);
 
+    bool set_mic_enabled(bool enabled, int builtin_mic_device_id, std::string& error_out);
+    void set_mic_muted(bool muted);
+
     LiveTelemetrySnapshot snapshot() const;
     std::string last_error() const { return last_error_; }
 
@@ -45,6 +52,7 @@ private:
                       uint16_t loss_permille, uint16_t jitter_us_div10, uint16_t late_drops);
 
     AudioEngine audio_engine_;
+    MicCapture mic_capture_;
     OpusDecoder* decoder_ = nullptr;
 
     std::atomic<bool> running_{false};

@@ -12,6 +12,9 @@ data class TelemetrySnapshot(
     val packetsRx: Long = 0,
     val outputLatencyMs: Float = 0f,
     val targetBufferMs: Int = 15,
+    val micActive: Boolean = false,
+    val micMuted: Boolean = false,
+    val micLevelPct: Int = 0,
 )
 
 object NativeAudioBridge {
@@ -30,12 +33,16 @@ object NativeAudioBridge {
 
     external fun nativeSetTargetBufferMs(ms: Int)
 
+    external fun nativeSetMicEnabled(enabled: Boolean, builtinMicDeviceId: Int): Boolean
+
+    external fun nativeSetMicMuted(muted: Boolean)
+
     private external fun nativeGetTelemetry(outArray: LongArray)
 
     external fun nativeLastError(): String
 
     fun getTelemetry(): TelemetrySnapshot {
-        val arr = LongArray(11)
+        val arr = LongArray(14)
         nativeGetTelemetry(arr)
         return TelemetrySnapshot(
             connected = arr[0] == 1L,
@@ -49,6 +56,9 @@ object NativeAudioBridge {
             packetsRx = arr[8],
             outputLatencyMs = arr[9] / 10f,
             targetBufferMs = arr[10].toInt().coerceAtLeast(10),
+            micActive = arr[11] == 1L,
+            micMuted = arr[12] == 1L,
+            micLevelPct = arr[13].toInt().coerceIn(0, 100),
         )
     }
 }

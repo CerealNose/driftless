@@ -44,6 +44,8 @@ data class BridgeUiState(
     val hostIp: String = "",
     val port: Int = 48500,
     val targetBufferMs: Int = 15,
+    val micEnabled: Boolean = false,
+    val micMuted: Boolean = false,
     val statusMessage: String = "Idle",
     val errorMessage: String? = null,
     val telemetry: TelemetrySnapshot = TelemetrySnapshot(),
@@ -56,11 +58,15 @@ class AudioBridgeService : Service() {
         const val ACTION_START = "com.driftless.audio.START"
         const val ACTION_STOP = "com.driftless.audio.STOP"
         const val ACTION_UPDATE_BUFFER = "com.driftless.audio.UPDATE_BUFFER"
+        const val ACTION_SET_MIC = "com.driftless.audio.SET_MIC"
+        const val ACTION_TOGGLE_MIC_MUTE = "com.driftless.audio.TOGGLE_MIC_MUTE"
 
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
         const val EXTRA_TOKEN = "token"
         const val EXTRA_BUFFER_MS = "buffer_ms"
+        const val EXTRA_MIC_ENABLED = "mic_enabled"
+        const val EXTRA_MIC_MUTED = "mic_muted"
 
         private const val CHANNEL_ID = "driftless_audio_bridge"
         private const val NOTIFICATION_ID = 4850
@@ -116,6 +122,11 @@ class AudioBridgeService : Service() {
                         }
                         stopBridge("Resume failed", err)
                     } else {
+                        if (st.micEnabled && ReadinessManager.isRecordAudioGranted(this)) {
+                            val micId = ReadinessManager.getBuiltinMicDeviceId(this)
+                            NativeAudioBridge.nativeSetMicEnabled(true, micId)
+                            NativeAudioBridge.nativeSetMicMuted(st.micMuted)
+                        }
                         updateNotification("Resuming audio...", false)
                     }
                 }
@@ -147,33 +158,66 @@ class AudioBridgeService : Service() {
                 NativeAudioBridge.nativeSetTargetBufferMs(ms)
                 _uiState.value = _uiState.value.copy(targetBufferMs = ms)
             }
+            ACTION_SET_MIC -> {
+                val enabled = intent.getBooleanExtra(EXTRA_MIC_ENABLED, false)
+                val muted = intent.getBooleanExtra(EXTRA_MIC_MUTED, _uiState.value.micMuted)
+                applyMicState(enabled, muted)
+            }
+            ACTION_TOGGLE_MIC_MUTE -> {
+                val st = _uiState.value
+                if (st.running && st.micEnabled) {
+                    applyMicState(true, !st.micMuted)
+                }
+            }
             ACTION_START -> {
                 val host = intent.getStringExtra(EXTRA_HOST)?.trim().orEmpty()
                 val port = intent.getIntExtra(EXTRA_PORT, 48500)
                 val token = intent.getStringExtra(EXTRA_TOKEN)?.trim().orEmpty()
                 val bufferMs = intent.getIntExtra(EXTRA_BUFFER_MS, 15).coerceIn(10, 30)
+                val micEnabled = intent.getBooleanExtra(EXTRA_MIC_ENABLED, false)
+                val micMuted = intent.getBooleanExtra(EXTRA_MIC_MUTED, false)
                 if (host.isNotBlank()) {
-                    startBridge(host, port, token, bufferMs)
+                    startBridge(host, port, token, bufferMs, micEnabled, micMuted)
                 }
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun startBridge(host: String, port: Int, tokenHex: String, bufferMs: Int) {
-        lastTokenHex = tokenHex
-        val headset = ReadinessManager.getHeadsetStatus(this)
-
-        val initialNotif = buildNotification("Connecting to $host...", isPoor = false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    private fun startForegroundCompat(notification: Notification, includeMic: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            if (includeMic && ReadinessManager.isRecordAudioGranted(this)) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            startForeground(NOTIFICATION_ID, notification, types)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
-                initialNotif,
+                notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
         } else {
-            startForeground(NOTIFICATION_ID, initialNotif)
+            startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun startBridge(
+        host: String,
+        port: Int,
+        tokenHex: String,
+        bufferMs: Int,
+        wantMic: Boolean,
+        micMuted: Boolean,
+    ) {
+        lastTokenHex = tokenHex
+        val headset = ReadinessManager.getHeadsetStatus(this)
+        val canStartMic = wantMic &&
+            ReadinessManager.isRecordAudioGranted(this) &&
+            headset.isWirelessHeadset
+
+        val initialNotif = buildNotification("Connecting to $host...", isPoor = false)
+        startForegroundCompat(initialNotif, includeMic = canStartMic)
 
         acquireLocks()
         requestAudioFocus()
@@ -186,14 +230,34 @@ class AudioBridgeService : Service() {
             return
         }
 
+        var micActive = false
+        var micNotice: String? = null
+        if (wantMic) {
+            if (!headset.isWirelessHeadset) {
+                micNotice = "Phone Mic paused: connect Bluetooth/wired headphones first to prevent speaker echo."
+            } else if (!ReadinessManager.isRecordAudioGranted(this)) {
+                micNotice = "Microphone permission not granted — streaming output only."
+            } else {
+                val micId = ReadinessManager.getBuiltinMicDeviceId(this)
+                micActive = NativeAudioBridge.nativeSetMicEnabled(true, micId)
+                if (micActive) {
+                    NativeAudioBridge.nativeSetMicMuted(micMuted)
+                } else {
+                    micNotice = NativeAudioBridge.nativeLastError().ifBlank { "Could not start built-in mic" }
+                }
+            }
+        }
+
         updateMediaSessionPlayback(true)
         _uiState.value = BridgeUiState(
             running = true,
             hostIp = host,
             port = port,
             targetBufferMs = bufferMs,
+            micEnabled = micActive,
+            micMuted = micMuted,
             statusMessage = "Waiting for PC audio ($host)...",
-            errorMessage = null,
+            errorMessage = micNotice,
             headset = headset,
         )
 
@@ -211,13 +275,19 @@ class AudioBridgeService : Service() {
                 }
                 val snap = NativeAudioBridge.getTelemetry()
                 val curHeadset = ReadinessManager.getHeadsetStatus(this@AudioBridgeService)
-                val effBufMs = if (snap.connected) snap.targetBufferMs else _uiState.value.targetBufferMs
+                val st = _uiState.value
+                val effBufMs = if (snap.connected) snap.targetBufferMs else st.targetBufferMs
+                val micTag = when {
+                    !st.micEnabled -> ""
+                    st.micMuted -> " • Mic Muted"
+                    else -> " • Mic On"
+                }
                 val msg = when {
                     !snap.connected -> "Connecting to $host..."
-                    snap.poorSignal -> "Weak link (${"%.1f".format(snap.lossPct)}% loss) — Auto-buffer ${effBufMs}ms & FEC active"
-                    else -> "Live • RTT ${"%.0f".format(snap.rttMs)} ms • Jitter ${"%.1f".format(snap.jitterMs)} ms"
+                    snap.poorSignal -> "Weak link (${"%.1f".format(snap.lossPct)}% loss) — Auto-buffer ${effBufMs}ms & FEC active$micTag"
+                    else -> "Live • RTT ${"%.0f".format(snap.rttMs)} ms • Jitter ${"%.1f".format(snap.jitterMs)} ms$micTag"
                 }
-                _uiState.value = _uiState.value.copy(
+                _uiState.value = st.copy(
                     telemetry = snap,
                     headset = curHeadset,
                     statusMessage = msg,
@@ -234,6 +304,45 @@ class AudioBridgeService : Service() {
                 }
                 delay(500)
             }
+        }
+    }
+
+    private fun applyMicState(enabled: Boolean, muted: Boolean) {
+        val st = _uiState.value
+        if (!st.running) {
+            _uiState.value = st.copy(micEnabled = enabled, micMuted = muted)
+            return
+        }
+        if (!enabled) {
+            NativeAudioBridge.nativeSetMicEnabled(false, 0)
+            _uiState.value = st.copy(micEnabled = false, micMuted = muted, errorMessage = null)
+            startForegroundCompat(buildNotification(st.statusMessage, st.telemetry.poorSignal), includeMic = false)
+            return
+        }
+        val headset = ReadinessManager.getHeadsetStatus(this)
+        if (!headset.isWirelessHeadset) {
+            _uiState.value = st.copy(
+                micEnabled = false,
+                errorMessage = "Connect a Bluetooth/wired headset before enabling Phone Mic (prevents speaker echo).",
+            )
+            return
+        }
+        if (!ReadinessManager.isRecordAudioGranted(this)) {
+            _uiState.value = st.copy(
+                micEnabled = false,
+                errorMessage = "Microphone permission is required for Phone Mic.",
+            )
+            return
+        }
+        startForegroundCompat(buildNotification(st.statusMessage, st.telemetry.poorSignal), includeMic = true)
+        val micId = ReadinessManager.getBuiltinMicDeviceId(this)
+        val ok = NativeAudioBridge.nativeSetMicEnabled(true, micId)
+        if (ok) {
+            NativeAudioBridge.nativeSetMicMuted(muted)
+            _uiState.value = st.copy(micEnabled = true, micMuted = muted, errorMessage = null)
+        } else {
+            val err = NativeAudioBridge.nativeLastError().ifBlank { "Failed to start built-in mic" }
+            _uiState.value = st.copy(micEnabled = false, errorMessage = err)
         }
     }
 
@@ -380,6 +489,7 @@ class AudioBridgeService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val st = _uiState.value
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_headset)
             .setContentTitle(if (isPoor) "Driftless • Weak Link (Compensating)" else "Driftless Audio Bridge")
@@ -388,6 +498,20 @@ class AudioBridgeService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(android.R.drawable.ic_media_pause, "Disconnect", stopIntent)
+
+        if (st.running && st.micEnabled) {
+            val muteIntent = PendingIntent.getService(
+                this,
+                2,
+                Intent(this, AudioBridgeService::class.java).apply { action = ACTION_TOGGLE_MIC_MUTE },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                android.R.drawable.ic_btn_speak_now,
+                if (st.micMuted) "Unmute Mic" else "Mute Mic",
+                muteIntent,
+            )
+        }
 
         mediaSession?.sessionToken?.let { token ->
             builder.setStyle(

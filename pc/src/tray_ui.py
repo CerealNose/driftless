@@ -109,6 +109,8 @@ class DriftlessTrayApp:
         self.proc = None
         self.session_info = {}
         self.use_virtual_sink = True
+        self.enable_mic = True
+        self.mic_default = False
         self.private_mode = False
         self.was_connected = False
         self.conn_notif = None
@@ -137,6 +139,16 @@ class DriftlessTrayApp:
         self.vsink_item.set_active(True)
         self.vsink_item.connect("toggled", self.on_toggle_vsink)
         self.menu.append(self.vsink_item)
+
+        self.mic_item = Gtk.CheckMenuItem(label="Enable Virtual Phone Mic")
+        self.mic_item.set_active(True)
+        self.mic_item.connect("toggled", self.on_toggle_mic)
+        self.menu.append(self.mic_item)
+
+        self.mic_default_item = Gtk.CheckMenuItem(label="Set Phone Mic as Default Input")
+        self.mic_default_item.set_active(False)
+        self.mic_default_item.connect("toggled", self.on_toggle_mic_default)
+        self.menu.append(self.mic_default_item)
 
         self.private_item = Gtk.CheckMenuItem(label="Private Mode (Hide Token on LAN)")
         self.private_item.set_active(False)
@@ -171,6 +183,10 @@ class DriftlessTrayApp:
         cmd = [self.binary, "--json-status"]
         if not self.use_virtual_sink:
             cmd.append("--no-virtual-sink")
+        if not self.enable_mic:
+            cmd.append("--no-mic")
+        elif self.mic_default:
+            cmd.append("--mic-default")
         if self.private_mode:
             cmd.append("--private")
         if rotate_token:
@@ -268,13 +284,14 @@ class DriftlessTrayApp:
                         f"Streaming audio to {data.get('client_ip')} via {net}",
                     )
 
+                mic_tag = " • Mic:RX" if data.get("mic_rx") else ""
                 if poor:
                     self.status_item.set_label(
-                        f"Weak Link ({net}) • RTT {rtt:.0f}ms • {br}k{fec} • Loss {loss:.1f}%"
+                        f"Weak Link ({net}) • RTT {rtt:.0f}ms • {br}k{fec}{mic_tag} • Loss {loss:.1f}%"
                     )
                 else:
                     self.status_item.set_label(
-                        f"Live ({net}) • RTT {rtt:.0f}ms • {br}k{fec} • Loss {loss:.1f}%"
+                        f"Live ({net}) • RTT {rtt:.0f}ms • {br}k{fec}{mic_tag} • Loss {loss:.1f}%"
                     )
             else:
                 if self.was_connected:
@@ -294,6 +311,19 @@ class DriftlessTrayApp:
     def on_toggle_vsink(self, widget):
         self.use_virtual_sink = widget.get_active()
         if self.proc:
+            self.stop_bridge()
+            self.start_bridge()
+
+    def on_toggle_mic(self, widget):
+        self.enable_mic = widget.get_active()
+        self.mic_default_item.set_sensitive(self.enable_mic)
+        if self.proc:
+            self.stop_bridge()
+            self.start_bridge()
+
+    def on_toggle_mic_default(self, widget):
+        self.mic_default = widget.get_active()
+        if self.proc and self.enable_mic:
             self.stop_bridge()
             self.start_bridge()
 

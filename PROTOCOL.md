@@ -22,20 +22,20 @@
 
 ## 3. Packet Types
 
-### 3.1 Audio Data Packet (PC -> Android, Port `48500`)
+### 3.1 Audio Data Packet (PC <-> Android, Port `48500`)
 
 Header size: **26 bytes** (`#pragma pack(push, 1)`).
 
 | Offset | Type | Name | Description |
 | :--- | :--- | :--- | :--- |
 | `0` | `uint16_t` | `magic` | `0x4C44` (`'D'`, `'L'` in memory) |
-| `2` | `uint8_t` | `version_flags` | Low nibble (`0x0F`): version (`1`). Flags: `0x10` Opus, `0x20` In-Band FEC enabled, `0x40` Discontinuity/Reset |
-| `3` | `uint8_t` | `audio_profile` | `0x01` = 48 kHz, 2 channels (Stereo), 10 ms frame (480 samples/ch) |
+| `2` | `uint8_t` | `version_flags` | Low nibble (`0x0F`): version (`1`). Flags: `0x10` Opus, `0x20` In-Band FEC enabled, `0x40` Discontinuity/Reset, `0x80` Mic Uplink (Android -> PC) |
+| `3` | `uint8_t` | `audio_profile` | `0x01` = 48 kHz, 2 channels (Stereo), 10 ms; `0x02` = 48 kHz, 1 channel (Mono), 10 ms (phone mic uplink) |
 | `4` | `uint32_t` | `seq_num` | Monotonic frame sequence number (detects loss & reordering) |
 | `8` | `uint64_t` | `tx_timestamp_us` | Sender monotonic clock in microseconds |
 | `16` | `uint16_t` | `payload_len` | Payload size in bytes (`<= 1200`) |
 | `18` | `uint64_t` | `session_token` | 64-bit random session token (rejects stray traffic) |
-| `26` | `uint8_t[]` | `payload` | Opus frame (or 1,920-byte split PCM if PCM mode; Opus recommended) |
+| `26` | `uint8_t[]` | `payload` | Opus frame (48 kHz stereo for PC -> Android; 48 kHz mono VOIP for Android mic -> PC) |
 
 ---
 

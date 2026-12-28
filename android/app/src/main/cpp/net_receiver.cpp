@@ -117,6 +117,7 @@ bool NetReceiver::start(const std::string& host_or_ip, uint16_t port, uint64_t s
 }
 
 void NetReceiver::stop() {
+    mic_capture_.stop();
     if (running_.exchange(false, std::memory_order_acq_rel)) {
         if (sock_fd_ >= 0) {
             send_control(kMsgGoodbye, 0, 0, 0, 0, 0);
@@ -143,6 +144,22 @@ void NetReceiver::set_target_buffer_ms(int ms) {
     audio_engine_.set_target_buffer_ms(ms);
     effective_target_ms_.store(static_cast<uint32_t>(audio_engine_.target_buffer_ms()),
                                std::memory_order_relaxed);
+}
+
+bool NetReceiver::set_mic_enabled(bool enabled, int builtin_mic_device_id, std::string& error_out) {
+    if (!enabled) {
+        mic_capture_.stop();
+        return true;
+    }
+    if (!running_.load(std::memory_order_acquire) || sock_fd_ < 0) {
+        error_out = "Connect audio bridge before enabling phone mic";
+        return false;
+    }
+    return mic_capture_.start(sock_fd_, session_token_, builtin_mic_device_id, error_out);
+}
+
+void NetReceiver::set_mic_muted(bool muted) {
+    mic_capture_.set_muted(muted);
 }
 
 void NetReceiver::send_control(uint8_t msg_type, uint32_t last_seq, uint64_t echo_tx_ts,
@@ -440,6 +457,9 @@ LiveTelemetrySnapshot NetReceiver::snapshot() const {
     s.packets_rx = packets_rx_total_.load(std::memory_order_relaxed);
     s.output_latency_ms_x10 = static_cast<uint32_t>(audio_engine_.output_latency_ms() * 10.0);
     s.target_buffer_ms = effective_target_ms_.load(std::memory_order_relaxed);
+    s.mic_active = mic_capture_.is_running();
+    s.mic_muted = mic_capture_.is_muted();
+    s.mic_level_pct = mic_capture_.level_pct();
     return s;
 }
 

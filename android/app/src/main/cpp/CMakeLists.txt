@@ -35,6 +35,7 @@ FetchContent_MakeAvailable(oboe opus)
 
 add_library(driftless_audio SHARED
     audio_engine.cpp
+    mic_capture.cpp
     net_receiver.cpp
     jni_bridge.cpp
 )

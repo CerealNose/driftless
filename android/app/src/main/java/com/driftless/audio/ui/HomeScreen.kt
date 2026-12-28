@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SignalWifiBad
@@ -31,9 +33,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -59,10 +63,14 @@ fun HomeScreen(
     portText: String,
     tokenHex: String,
     targetBufferMs: Int,
+    micEnabled: Boolean,
+    micMuted: Boolean,
     onHostIpChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onBufferMsChange: (Int) -> Unit,
+    onMicToggle: (Boolean) -> Unit,
+    onMicMuteToggle: () -> Unit,
     onConnectToggle: () -> Unit,
     onScanQr: () -> Unit,
     onSelectHostPreset: (ip: String, port: Int, token: String) -> Unit,
@@ -396,6 +404,76 @@ fun HomeScreen(
                                 onClick = { onBufferMsChange(ms) },
                                 label = { Text(lbl, fontSize = 11.sp) },
                             )
+                        }
+                    }
+                }
+            }
+
+            // Built-in Phone Mic -> PC Virtual Mic Card (Preserves A2DP Stereo)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = DriftlessColors.Surface),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = if (micEnabled && !micMuted) Icons.Default.Mic else Icons.Default.MicOff,
+                                contentDescription = null,
+                                tint = if (micEnabled && !micMuted) DriftlessColors.Emerald else DriftlessColors.TextMuted,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Phone Mic → PC (Driftless_Phone_Mic)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = DriftlessColors.TextPrimary,
+                                )
+                                Text(
+                                    text = "Uses phone built-in mic so headset stays in A2DP stereo.",
+                                    fontSize = 11.sp,
+                                    color = DriftlessColors.TextMuted,
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = micEnabled,
+                            onCheckedChange = onMicToggle,
+                        )
+                    }
+
+                    if (micEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LinearProgressIndicator(
+                                progress = {
+                                    if (micMuted) 0f else (uiState.telemetry.micLevelPct / 100f).coerceIn(0f, 1f)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(8.dp),
+                                color = if (micMuted) DriftlessColors.Amber else DriftlessColors.Emerald,
+                                trackColor = DriftlessColors.SurfaceAlt,
+                            )
+                            OutlinedButton(onClick = onMicMuteToggle) {
+                                Text(if (micMuted) "Unmute" else "Mute", fontSize = 12.sp)
+                            }
                         }
                     }
                 }

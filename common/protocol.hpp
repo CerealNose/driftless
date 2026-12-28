@@ -13,15 +13,21 @@ inline constexpr uint16_t kDefaultDiscoveryPort = 48501;
 
 inline constexpr uint32_t kSampleRate = 48000;
 inline constexpr uint8_t kChannels = 2;
+inline constexpr uint8_t kMicChannels = 1;
 inline constexpr uint8_t kFrameMs = 10;
 inline constexpr uint32_t kFrameSamples = (kSampleRate * kFrameMs) / 1000; // 480 samples/ch
 inline constexpr uint32_t kPcmFrameBytes = kFrameSamples * kChannels * sizeof(int16_t); // 1920 bytes
+inline constexpr uint32_t kMicPcmFrameBytes = kFrameSamples * kMicChannels * sizeof(int16_t); // 960 bytes
 inline constexpr uint16_t kMaxPayloadBytes = 1200;
+
+inline constexpr uint8_t kAudioProfileStereo10ms = 0x01;
+inline constexpr uint8_t kAudioProfileMono10ms = 0x02;
 
 enum AudioFlags : uint8_t {
     kFlagOpus = 0x10,
     kFlagFec = 0x20,
     kFlagDiscontinuity = 0x40,
+    kFlagMicUplink = 0x80,
 };
 
 enum ControlMsgType : uint8_t {
@@ -39,7 +45,7 @@ inline constexpr uint8_t kTelFlagPoorSignal = 0x80;
 struct AudioPacketHeader {
     uint16_t magic;
     uint8_t version_flags;
-    uint8_t audio_profile; // 0x01 = 48kHz stereo 10ms
+    uint8_t audio_profile; // 0x01 = 48kHz stereo 10ms, 0x02 = 48kHz mono 10ms (mic)
     uint32_t seq_num;
     uint64_t tx_timestamp_us;
     uint16_t payload_len;

@@ -33,6 +33,7 @@ endif()
 add_executable(driftless-pc
     src/main.cpp
     src/pulse_capture.cpp
+    src/pulse_mic.cpp
     src/opus_codec.cpp
     src/net_sender.cpp
 )
