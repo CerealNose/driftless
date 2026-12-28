@@ -39,6 +39,7 @@ add_executable(driftless-pc
 
 target_include_directories(driftless-pc PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../common
 )
 
 target_compile_options(driftless-pc PRIVATE -O3 -Wall -Wextra)

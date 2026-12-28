@@ -95,22 +95,39 @@ class AudioBridgeService : Service() {
                 stopBridge(status = "Stopped (another app took audio)", error = null)
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                // Pause native engine temporarily during incoming phone calls
+                pausedByAudioFocus = true
                 NativeAudioBridge.nativeStop()
-                _uiState.value = _uiState.value.copy(statusMessage = "Paused for phone call")
+                _uiState.value = _uiState.value.copy(
+                    statusMessage = "Paused for phone call",
+                    telemetry = TelemetrySnapshot(),
+                )
                 updateNotification("Paused for phone call", false)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 val st = _uiState.value
-                if (st.running && !st.telemetry.connected) {
-                    val token = lastTokenHex
-                    NativeAudioBridge.nativeStart(st.hostIp, st.port, token, st.targetBufferMs)
+                if (st.running && pausedByAudioFocus) {
+                    pausedByAudioFocus = false
+                    val ok = NativeAudioBridge.nativeStart(
+                        st.hostIp, st.port, lastTokenHex, st.targetBufferMs
+                    )
+                    if (!ok) {
+                        val err = NativeAudioBridge.nativeLastError().ifBlank {
+                            "Failed to resume after call"
+                        }
+                        stopBridge("Resume failed", err)
+                    } else {
+                        updateNotification("Resuming audio...", false)
+                    }
                 }
             }
         }
     }
 
     private var lastTokenHex: String = ""
+    private var pausedByAudioFocus: Boolean = false
+    private var lastNotifUpdateMs: Long = 0L
+    private var lastNotifConnected: Boolean = false
+    private var lastNotifPoor: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -181,8 +198,17 @@ class AudioBridgeService : Service() {
         )
 
         telemetryJob?.cancel()
+        lastNotifUpdateMs = System.currentTimeMillis()
+        lastNotifConnected = false
+        lastNotifPoor = false
+        pausedByAudioFocus = false
+
         telemetryJob = serviceScope.launch {
             while (isActive) {
+                if (pausedByAudioFocus) {
+                    delay(500)
+                    continue
+                }
                 val snap = NativeAudioBridge.getTelemetry()
                 val curHeadset = ReadinessManager.getHeadsetStatus(this@AudioBridgeService)
                 val msg = when {
@@ -195,13 +221,23 @@ class AudioBridgeService : Service() {
                     headset = curHeadset,
                     statusMessage = msg,
                 )
-                updateNotification(msg, snap.poorSignal)
+
+                val nowMs = System.currentTimeMillis()
+                val stateChanged = (snap.connected != lastNotifConnected) ||
+                    (snap.poorSignal != lastNotifPoor)
+                if (stateChanged || (nowMs - lastNotifUpdateMs >= 2500L)) {
+                    lastNotifUpdateMs = nowMs
+                    lastNotifConnected = snap.connected
+                    lastNotifPoor = snap.poorSignal
+                    updateNotification(msg, snap.poorSignal)
+                }
                 delay(500)
             }
         }
     }
 
     private fun stopBridge(status: String, error: String?) {
+        pausedByAudioFocus = false
         telemetryJob?.cancel()
         telemetryJob = null
         NativeAudioBridge.nativeStop()

@@ -152,6 +152,13 @@ fun OnboardingChecklist(
                         onAction = onOpenBluetoothSettings,
                         isOptional = true,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Tip: If streaming via Tailscale with the screen off, also set the Tailscale app's Battery usage to Unrestricted in Android Settings.",
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = DriftlessColors.TextMuted,
+                    )
                 }
             }
         }

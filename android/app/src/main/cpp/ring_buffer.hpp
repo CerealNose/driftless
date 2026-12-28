@@ -120,22 +120,39 @@ public:
                 out_stereo[i * 2] = buf_[idx];
                 out_stereo[i * 2 + 1] = buf_[idx + 1];
             }
-        } else if (consume > req_frames) {
-            // Skip 1 sample cleanly at the end of the burst
-            for (uint32_t i = 0; i < req_frames; ++i) {
+        } else {
+            // Find the quietest sample (nearest zero-crossing) inside the burst to minimize clicks
+            uint32_t best_i = req_frames / 2;
+            int32_t best_amp = INT32_MAX;
+            uint32_t search_limit = (req_frames > 2) ? (req_frames - 2) : 0;
+            for (uint32_t i = 1; i < search_limit; ++i) {
                 uint32_t idx = static_cast<uint32_t>((r + i) & kMask) * 2;
-                out_stereo[i * 2] = buf_[idx];
-                out_stereo[i * 2 + 1] = buf_[idx + 1];
+                int32_t amp = std::abs(static_cast<int32_t>(buf_[idx])) +
+                              std::abs(static_cast<int32_t>(buf_[idx + 1]));
+                if (amp < best_amp) {
+                    best_amp = amp;
+                    best_i = i;
+                    if (amp == 0) break;
+                }
             }
-        } else if (dup_one) {
-            for (uint32_t i = 0; i < consume; ++i) {
-                uint32_t idx = static_cast<uint32_t>((r + i) & kMask) * 2;
-                out_stereo[i * 2] = buf_[idx];
-                out_stereo[i * 2 + 1] = buf_[idx + 1];
+
+            if (consume > req_frames) {
+                // Skip 1 stereo frame at best_i
+                for (uint32_t i = 0; i < req_frames; ++i) {
+                    uint32_t src_off = (i >= best_i) ? (i + 1) : i;
+                    uint32_t idx = static_cast<uint32_t>((r + src_off) & kMask) * 2;
+                    out_stereo[i * 2] = buf_[idx];
+                    out_stereo[i * 2 + 1] = buf_[idx + 1];
+                }
+            } else if (dup_one) {
+                // Duplicate 1 stereo frame at best_i
+                for (uint32_t i = 0; i < req_frames; ++i) {
+                    uint32_t src_off = (i > best_i) ? (i - 1) : i;
+                    uint32_t idx = static_cast<uint32_t>((r + src_off) & kMask) * 2;
+                    out_stereo[i * 2] = buf_[idx];
+                    out_stereo[i * 2 + 1] = buf_[idx + 1];
+                }
             }
-            uint32_t last_idx = static_cast<uint32_t>((r + consume - 1) & kMask) * 2;
-            out_stereo[(req_frames - 1) * 2] = buf_[last_idx];
-            out_stereo[(req_frames - 1) * 2 + 1] = buf_[last_idx + 1];
         }
 
         read_pos_.store(r + consume, std::memory_order_release);

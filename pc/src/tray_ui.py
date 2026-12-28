@@ -7,7 +7,6 @@ import os
 import shutil
 import signal
 import subprocess
-import sys
 import threading
 
 import gi
@@ -39,7 +38,7 @@ class PairingWindow(Gtk.Window):
 
     def __init__(self, info: dict):
         super().__init__(title="Driftless — Pair Android Phone")
-        self.set_default_size(380, 480)
+        self.set_default_size(380, 500)
         self.set_border_width(16)
         self.set_position(Gtk.WindowPosition.CENTER)
 
@@ -68,10 +67,11 @@ class PairingWindow(Gtk.Window):
             fallback.set_selectable(True)
             vbox.pack_start(fallback, False, False, 8)
 
+        ts_ip = info.get("tailscale_ip", "")
         grid = Gtk.Grid(column_spacing=12, row_spacing=6)
         rows = [
             ("LAN IP:", f"{info.get('lan_ip', '-')}:{info.get('port', 48500)}"),
-            ("Tailscale IP:", f"{info.get('tailscale_ip') or 'Not detected'}"),
+            ("Tailscale IP:", f"{ts_ip or 'Not detected'}"),
             ("Token:", info.get("token", "-")),
         ]
         for idx, (k, v) in enumerate(rows):
@@ -83,10 +83,17 @@ class PairingWindow(Gtk.Window):
             grid.attach(lbl_v, 1, idx, 1, 1)
         vbox.pack_start(grid, False, False, 6)
 
-        copy_btn = Gtk.Button(label="Copy Tailscale / Pairing URI")
-        copy_btn.connect("clicked", lambda *_: self._copy_text(uri))
-        vbox.pack_start(copy_btn, False, False, 4)
+        btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        copy_uri_btn = Gtk.Button(label="Copy Pairing URI")
+        copy_uri_btn.connect("clicked", lambda *_: self._copy_text(uri))
+        btn_box.pack_start(copy_uri_btn, True, True, 0)
 
+        if ts_ip:
+            copy_ts_btn = Gtk.Button(label="Copy Tailscale IP")
+            copy_ts_btn.connect("clicked", lambda *_: self._copy_text(ts_ip))
+            btn_box.pack_start(copy_ts_btn, True, True, 0)
+
+        vbox.pack_start(btn_box, False, False, 4)
         self.show_all()
 
     @staticmethod
@@ -102,6 +109,7 @@ class DriftlessTrayApp:
         self.proc = None
         self.session_info = {}
         self.use_virtual_sink = True
+        self.private_mode = False
         self.was_connected = False
         self.poor_notified = False
         self.qr_win = None
@@ -130,10 +138,19 @@ class DriftlessTrayApp:
         self.vsink_item.connect("toggled", self.on_toggle_vsink)
         self.menu.append(self.vsink_item)
 
+        self.private_item = Gtk.CheckMenuItem(label="Private Mode (Hide Token on LAN)")
+        self.private_item.set_active(False)
+        self.private_item.connect("toggled", self.on_toggle_private)
+        self.menu.append(self.private_item)
+
         self.qr_item = Gtk.MenuItem(label="Show Pairing QR & Tailscale IP...")
         self.qr_item.set_sensitive(False)
         self.qr_item.connect("activate", self.on_show_qr)
         self.menu.append(self.qr_item)
+
+        self.rotate_item = Gtk.MenuItem(label="Rotate Pairing Token")
+        self.rotate_item.connect("activate", self.on_rotate_token)
+        self.menu.append(self.rotate_item)
 
         self.menu.append(Gtk.SeparatorMenuItem())
         quit_item = Gtk.MenuItem(label="Quit")
@@ -148,12 +165,16 @@ class DriftlessTrayApp:
         else:
             self.status_item.set_label("Error: driftless-pc binary not built")
 
-    def start_bridge(self):
+    def start_bridge(self, rotate_token: bool = False):
         if self.proc or not self.binary:
             return
         cmd = [self.binary, "--json-status"]
         if not self.use_virtual_sink:
             cmd.append("--no-virtual-sink")
+        if self.private_mode:
+            cmd.append("--private")
+        if rotate_token:
+            cmd.append("--rotate-token")
 
         self.proc = subprocess.Popen(
             cmd,
@@ -164,7 +185,8 @@ class DriftlessTrayApp:
         )
         self.toggle_item.set_label("Stop Audio Bridge")
         self.status_item.set_label("Waiting for Android phone...")
-        threading.Thread(target=self._read_loop, daemon=True).start()
+        threading.Thread(target=self._read_loop, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self._read_stderr_loop, args=(self.proc,), daemon=True).start()
 
     def stop_bridge(self):
         if not self.proc:
@@ -182,8 +204,7 @@ class DriftlessTrayApp:
         self.toggle_item.set_label("Start Audio Bridge")
         self.status_item.set_label("Status: Stopped")
 
-    def _read_loop(self):
-        proc = self.proc
+    def _read_loop(self, proc):
         if not proc or not proc.stdout:
             return
         for line in proc.stdout:
@@ -195,10 +216,24 @@ class DriftlessTrayApp:
                 GLib.idle_add(self._handle_event, data)
             except json.JSONDecodeError:
                 pass
-        GLib.idle_add(self._on_proc_exit)
+        GLib.idle_add(self._on_proc_exit, proc)
 
-    def _on_proc_exit(self):
-        if self.proc and self.proc.poll() is not None:
+    def _read_stderr_loop(self, proc):
+        if not proc or not proc.stderr:
+            return
+        errors = []
+        for line in proc.stderr:
+            line = line.strip()
+            if line:
+                errors.append(line)
+        if errors and proc.returncode not in (0, None, -signal.SIGINT, -signal.SIGTERM):
+            GLib.idle_add(self._notify_error, errors[-1])
+
+    def _notify_error(self, message: str):
+        Notify.Notification.new("Driftless PC Error", message, "dialog-error").show()
+
+    def _on_proc_exit(self, proc):
+        if self.proc is proc and proc.poll() is not None:
             self.proc = None
             self.toggle_item.set_label("Start Audio Bridge")
             self.status_item.set_label("Status: Stopped")
@@ -265,8 +300,33 @@ class DriftlessTrayApp:
             self.stop_bridge()
             self.start_bridge()
 
+    def on_toggle_private(self, widget):
+        self.private_mode = widget.get_active()
+        if self.proc:
+            self.stop_bridge()
+            self.start_bridge()
+
+    def on_rotate_token(self, _):
+        was_running = self.proc is not None
+        if was_running:
+            self.stop_bridge()
+        if self.qr_win:
+            self.qr_win.destroy()
+            self.qr_win = None
+        if was_running:
+            self.start_bridge(rotate_token=True)
+        Notify.Notification.new(
+            "Driftless Token Rotated",
+            "A new pairing token has been generated. Re-scan QR on your phone.",
+            "audio-headphones",
+        ).show()
+
     def on_show_qr(self, _):
-        if self.session_info:
+        if not self.session_info:
+            return
+        if self.qr_win and self.qr_win.get_visible():
+            self.qr_win.present()
+        else:
             self.qr_win = PairingWindow(self.session_info)
 
     def on_quit(self, _):

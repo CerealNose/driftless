@@ -27,6 +27,9 @@ class LanDiscovery {
     private val _discovered = MutableStateFlow<List<DiscoveredPc>>(emptyList())
     val discovered: StateFlow<List<DiscoveredPc>> = _discovered.asStateFlow()
 
+    private val _discoveryError = MutableStateFlow<String?>(null)
+    val discoveryError: StateFlow<String?> = _discoveryError.asStateFlow()
+
     private var job: Job? = null
     private var socket: DatagramSocket? = null
 
@@ -40,6 +43,7 @@ class LanDiscovery {
                     soTimeout = 1500
                     bind(InetSocketAddress(48501))
                 }
+                _discoveryError.value = null
                 socket = sock
                 val buf = ByteArray(128)
                 val map = LinkedHashMap<String, DiscoveredPc>()
@@ -87,7 +91,8 @@ class LanDiscovery {
                         }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                _discoveryError.value = e.message ?: "LAN discovery unavailable"
             } finally {
                 socket?.close()
                 socket = null

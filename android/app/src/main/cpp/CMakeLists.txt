@@ -41,6 +41,7 @@ add_library(driftless_audio SHARED
 
 target_include_directories(driftless_audio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../common
 )
 
 target_compile_options(driftless_audio PRIVATE -O3 -Wall -Wextra)

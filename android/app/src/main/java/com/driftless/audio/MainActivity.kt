@@ -2,10 +2,14 @@ package com.driftless.audio
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +49,12 @@ class MainActivity : ComponentActivity() {
         refreshTrigger++
     }
 
+    private val bluetoothPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        refreshTrigger++
+    }
+
     private var onQrParsed: ((SavedHost) -> Unit)? = null
 
     private val qrLauncher = registerForActivityResult(ScanContract()) { result ->
@@ -55,7 +65,18 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            bluetoothPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
 
         setContent {
             DriftlessTheme {
@@ -63,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 val uiState by AudioBridgeService.uiState.collectAsState()
                 val discovery = remember { LanDiscovery() }
                 val discoveredPcs by discovery.discovered.collectAsState()
+                val discoveryError by discovery.discoveryError.collectAsState()
 
                 val (initIp, initPort, initToken) = remember { HostStore.loadLastConfig(this) }
                 var hostIp by remember { mutableStateOf(initIp) }
@@ -102,6 +124,7 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     readiness = readiness,
                     discoveredPcs = discoveredPcs,
+                    discoveryError = discoveryError,
                     savedHosts = savedHosts,
                     hostIp = hostIp,
                     portText = portText,

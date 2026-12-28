@@ -31,6 +31,10 @@ enum ControlMsgType : uint8_t {
     kMsgServerAck = 0x04,
 };
 
+// Packed inside TelemetryPacket::target_buffer_ms (lower 6 bits = 10..30 ms, bit 7 = poor signal)
+inline constexpr uint8_t kTelBufferMask = 0x3F;
+inline constexpr uint8_t kTelFlagPoorSignal = 0x80;
+
 #pragma pack(push, 1)
 struct AudioPacketHeader {
     uint16_t magic;
@@ -45,7 +49,7 @@ struct AudioPacketHeader {
 struct TelemetryPacket {
     uint16_t magic;
     uint8_t msg_type;
-    uint8_t target_buffer_ms;
+    uint8_t target_buffer_ms; // low 6 bits: buffer ms; bit 7 (0x80): poor_signal
     uint32_t last_seq_num;
     uint64_t echo_tx_timestamp_us;
     uint64_t client_timestamp_us;

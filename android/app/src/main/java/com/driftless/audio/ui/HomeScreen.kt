@@ -53,6 +53,7 @@ fun HomeScreen(
     uiState: BridgeUiState,
     readiness: ReadinessState,
     discoveredPcs: List<DiscoveredPc>,
+    discoveryError: String?,
     savedHosts: List<SavedHost>,
     hostIp: String,
     portText: String,
@@ -239,6 +240,13 @@ fun HomeScreen(
             }
 
             // Discovered PCs on Wi-Fi
+            if (!discoveryError.isNullOrBlank()) {
+                Text(
+                    text = "LAN discovery inactive ($discoveryError) — enter IP or scan QR.",
+                    fontSize = 11.sp,
+                    color = DriftlessColors.TextMuted,
+                )
+            }
             if (discoveredPcs.isNotEmpty()) {
                 Text(
                     text = "Discovered on Same Wi-Fi",

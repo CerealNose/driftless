@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <netdb.h>
 #include <netinet/ip.h>
@@ -27,6 +28,12 @@ NetReceiver::~NetReceiver() {
 bool NetReceiver::start(const std::string& host_or_ip, uint16_t port, uint64_t session_token,
                         int target_buffer_ms, std::string& error_out) {
     stop();
+
+    if (session_token == 0) {
+        error_out = "Session token is required (scan PC QR code or enter 16-char hex token)";
+        last_error_ = error_out;
+        return false;
+    }
 
     host_or_ip_ = host_or_ip;
     port_ = port;
@@ -140,7 +147,9 @@ void NetReceiver::send_control(uint8_t msg_type, uint32_t last_seq, uint64_t ech
     TelemetryPacket pkt{};
     pkt.magic = kProtocolMagic;
     pkt.msg_type = msg_type;
-    pkt.target_buffer_ms = static_cast<uint8_t>(audio_engine_.target_buffer_ms());
+    uint8_t buf_bits = static_cast<uint8_t>(audio_engine_.target_buffer_ms()) & kTelBufferMask;
+    uint8_t flag_bits = poor_signal_.load(std::memory_order_relaxed) ? kTelFlagPoorSignal : 0;
+    pkt.target_buffer_ms = static_cast<uint8_t>(buf_bits | flag_bits);
     pkt.last_seq_num = last_seq;
     pkt.echo_tx_timestamp_us = echo_tx_ts;
     pkt.client_timestamp_us = monotonic_now_us();
@@ -169,6 +178,7 @@ void NetReceiver::rx_loop() {
     uint32_t win_lost = 0;
     uint16_t cur_loss_permille = 0;
     uint32_t late_drops_window = 0;
+    uint32_t prev_underruns = 0;
 
     uint64_t last_hello_us = 0;
     uint64_t last_telemetry_us = monotonic_now_us();
@@ -196,7 +206,7 @@ void NetReceiver::rx_loop() {
                     TelemetryPacket tp{};
                     std::memcpy(&tp, rx_buf, sizeof(tp));
                     if (tp.magic == kProtocolMagic && tp.msg_type == kMsgServerAck &&
-                        (session_token_ == 0 || tp.session_token == session_token_)) {
+                        tp.session_token != 0 && tp.session_token == session_token_) {
                         connected_.store(true, std::memory_order_relaxed);
                         last_packet_us = now_us;
                         if (tp.echo_tx_timestamp_us > 0 && now_us >= tp.echo_tx_timestamp_us) {
@@ -215,7 +225,7 @@ void NetReceiver::rx_loop() {
                 AudioPacketHeader hdr{};
                 std::memcpy(&hdr, rx_buf, sizeof(hdr));
                 if (hdr.magic != kProtocolMagic) continue;
-                if (session_token_ != 0 && hdr.session_token != session_token_) continue;
+                if (hdr.session_token == 0 || hdr.session_token != session_token_) continue;
                 if (hdr.payload_len > kMaxPayloadBytes ||
                     n < static_cast<ssize_t>(sizeof(AudioPacketHeader) + hdr.payload_len)) {
                     continue;
@@ -325,15 +335,21 @@ void NetReceiver::rx_loop() {
                     std::min(65535.0, jitter_us / 10.0));
                 uint16_t drops_u16 = static_cast<uint16_t>(std::min(65535U, late_drops_window));
 
-                send_control(kMsgTelemetry, expected_seq > 0 ? expected_seq - 1 : 0, last_tx_ts,
-                             cur_loss_permille, jit_div10, drops_u16);
+                uint32_t cur_underruns = audio_engine_.underrun_count();
+                uint32_t underruns_window = (cur_underruns >= prev_underruns)
+                                                ? (cur_underruns - prev_underruns)
+                                                : 0;
+                prev_underruns = cur_underruns;
 
                 loss_permille_.store(cur_loss_permille, std::memory_order_relaxed);
                 jitter_ms_x10_.store(static_cast<uint32_t>(jitter_us / 100.0),
                                      std::memory_order_relaxed);
                 bool poor = (cur_loss_permille >= 25) || (jitter_us >= 15000.0) ||
-                            (late_drops_window > 5);
+                            (underruns_window >= 2);
                 poor_signal_.store(poor, std::memory_order_relaxed);
+
+                send_control(kMsgTelemetry, expected_seq > 0 ? expected_seq - 1 : 0, last_tx_ts,
+                             cur_loss_permille, jit_div10, drops_u16);
 
                 win_received = 0;
                 win_lost = 0;

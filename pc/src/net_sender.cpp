@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <ifaddrs.h>
 #include <netinet/ip.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -34,7 +35,7 @@ bool NetSender::is_tailscale_ipv4(const std::string& ip) {
 }
 
 void NetSender::refresh_interfaces() {
-    interfaces_.clear();
+    std::vector<NetworkInterfaceInfo> scanned;
     ifaddrs* ifap = nullptr;
     if (getifaddrs(&ifap) != 0 || !ifap) return;
 
@@ -59,12 +60,16 @@ void NetSender::refresh_interfaces() {
                 info.broadcast_ipv4 = b_buf;
             }
         }
-        interfaces_.push_back(std::move(info));
+        scanned.push_back(std::move(info));
     }
     freeifaddrs(ifap);
+
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    interfaces_ = std::move(scanned);
 }
 
 std::string NetSender::primary_lan_ip() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
     for (const auto& iface : interfaces_) {
         if (!iface.is_tailscale) return iface.ipv4;
     }
@@ -72,17 +77,30 @@ std::string NetSender::primary_lan_ip() const {
 }
 
 std::string NetSender::tailscale_ip() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
     for (const auto& iface : interfaces_) {
         if (iface.is_tailscale) return iface.ipv4;
     }
     return {};
 }
 
+ClientTelemetryState NetSender::telemetry() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return telemetry_;
+}
+
 bool NetSender::init(uint16_t listen_port, uint64_t session_token,
-                     const std::string& fixed_target_ip, std::string& error_out) {
+                     const std::string& fixed_target_ip, bool private_discovery,
+                     std::string& error_out) {
     close_sockets();
+    if (session_token == 0) {
+        error_out = "Session token must be non-zero";
+        return false;
+    }
+
     listen_port_ = listen_port;
     session_token_ = session_token;
+    private_discovery_ = private_discovery;
 
     char host_buf[64]{};
     if (gethostname(host_buf, sizeof(host_buf) - 1) == 0) {
@@ -140,6 +158,7 @@ bool NetSender::init(uint16_t listen_port, uint64_t session_token,
             close_sockets();
             return false;
         }
+        std::lock_guard<std::mutex> lock(state_mutex_);
         peer_addr_ = target;
         has_peer_ = true;
         telemetry_.connected = true;
@@ -149,10 +168,16 @@ bool NetSender::init(uint16_t listen_port, uint64_t session_token,
         telemetry_.last_heard_us = monotonic_now_us();
     }
 
+    running_.store(true, std::memory_order_release);
+    ctrl_thread_ = std::thread(&NetSender::ctrl_loop, this);
     return true;
 }
 
 void NetSender::close_sockets() {
+    running_.store(false, std::memory_order_release);
+    if (ctrl_thread_.joinable()) {
+        ctrl_thread_.join();
+    }
     if (sock_fd_ >= 0) {
         close(sock_fd_);
         sock_fd_ = -1;
@@ -161,8 +186,25 @@ void NetSender::close_sockets() {
         close(disc_fd_);
         disc_fd_ = -1;
     }
+    std::lock_guard<std::mutex> lock(state_mutex_);
     has_peer_ = false;
     telemetry_ = ClientTelemetryState{};
+}
+
+void NetSender::ctrl_loop() {
+    pollfd pfd{};
+    pfd.fd = sock_fd_;
+    pfd.events = POLLIN;
+
+    while (running_.load(std::memory_order_acquire)) {
+        poll(&pfd, 1, 50);
+        if (!running_.load(std::memory_order_acquire)) break;
+
+        uint64_t now_us = monotonic_now_us();
+        poll_incoming(now_us);
+        maybe_send_discovery(now_us);
+        maybe_send_keepalive(now_us);
+    }
 }
 
 void NetSender::send_server_ack(const sockaddr_in& to, uint64_t echo_client_ts) {
@@ -178,13 +220,14 @@ void NetSender::send_server_ack(const sockaddr_in& to, uint64_t echo_client_ts) 
 void NetSender::handle_telemetry_packet(const TelemetryPacket& pkt, const sockaddr_in& from,
                                         uint64_t now_us) {
     if (pkt.magic != kProtocolMagic) return;
-    if (session_token_ != 0 && pkt.session_token != session_token_) return;
+    if (pkt.session_token == 0 || pkt.session_token != session_token_) return;
 
     char ip_buf[INET_ADDRSTRLEN]{};
     inet_ntop(AF_INET, &from.sin_addr, ip_buf, sizeof(ip_buf));
     std::string from_ip(ip_buf);
 
     if (pkt.msg_type == kMsgGoodbye) {
+        std::lock_guard<std::mutex> lock(state_mutex_);
         if (has_peer_ && from_ip == telemetry_.client_ip) {
             has_peer_ = false;
             telemetry_.connected = false;
@@ -193,30 +236,34 @@ void NetSender::handle_telemetry_packet(const TelemetryPacket& pkt, const sockad
     }
 
     if (pkt.msg_type == kMsgHello || pkt.msg_type == kMsgTelemetry) {
-        peer_addr_ = from;
-        has_peer_ = true;
-        telemetry_.connected = true;
-        telemetry_.client_ip = from_ip;
-        telemetry_.client_port = ntohs(from.sin_port);
-        telemetry_.via_tailscale = is_tailscale_ipv4(from_ip);
-        telemetry_.last_heard_us = now_us;
-        telemetry_.target_buffer_ms = pkt.target_buffer_ms;
+        bool send_ack = (pkt.msg_type == kMsgHello);
+        {
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            peer_addr_ = from;
+            has_peer_ = true;
+            telemetry_.connected = true;
+            telemetry_.client_ip = from_ip;
+            telemetry_.client_port = ntohs(from.sin_port);
+            telemetry_.via_tailscale = is_tailscale_ipv4(from_ip);
+            telemetry_.last_heard_us = now_us;
+            telemetry_.target_buffer_ms = static_cast<uint8_t>(pkt.target_buffer_ms & kTelBufferMask);
 
-        if (pkt.msg_type == kMsgHello) {
-            send_server_ack(from, pkt.client_timestamp_us);
-        } else {
-            if (pkt.echo_tx_timestamp_us > 0 && now_us >= pkt.echo_tx_timestamp_us) {
-                uint64_t rtt = now_us - pkt.echo_tx_timestamp_us;
-                if (rtt < 5000000) {
-                    telemetry_.rtt_us = static_cast<uint32_t>(rtt);
+            if (!send_ack) {
+                if (pkt.echo_tx_timestamp_us > 0 && now_us >= pkt.echo_tx_timestamp_us) {
+                    uint64_t rtt = now_us - pkt.echo_tx_timestamp_us;
+                    if (rtt < 5000000) {
+                        telemetry_.rtt_us = static_cast<uint32_t>(rtt);
+                    }
                 }
+                telemetry_.loss_permille = pkt.loss_permille;
+                telemetry_.jitter_us = static_cast<uint16_t>(pkt.jitter_us_div10 * 10);
+                telemetry_.buffer_fill_ms = pkt.buffer_fill_ms;
+                telemetry_.late_drops_total += pkt.late_drops;
+                telemetry_.poor_signal = (pkt.target_buffer_ms & kTelFlagPoorSignal) != 0;
             }
-            telemetry_.loss_permille = pkt.loss_permille;
-            telemetry_.jitter_us = static_cast<uint16_t>(pkt.jitter_us_div10 * 10);
-            telemetry_.buffer_fill_ms = pkt.buffer_fill_ms;
-            telemetry_.late_drops_total += pkt.late_drops;
-            telemetry_.poor_signal =
-                (pkt.loss_permille >= 25) || (telemetry_.jitter_us >= 12000) || (pkt.late_drops > 2);
+        }
+        if (send_ack) {
+            send_server_ack(from, pkt.client_timestamp_us);
         }
     }
 }
@@ -239,6 +286,7 @@ void NetSender::poll_incoming(uint64_t now_us) {
     }
 
     // Expire silent clients after 10 seconds without keepalive/telemetry
+    std::lock_guard<std::mutex> lock(state_mutex_);
     if (has_peer_ && (now_us - telemetry_.last_heard_us) > 10'000'000ULL) {
         has_peer_ = false;
         telemetry_.connected = false;
@@ -256,12 +304,18 @@ void NetSender::maybe_send_discovery(uint64_t now_us) {
     beacon.magic = kProtocolMagic;
     beacon.msg_type = 0x10;
     beacon.stream_port = listen_port_;
-    beacon.session_token = session_token_;
+    beacon.session_token = private_discovery_ ? 0ULL : session_token_;
     std::strncpy(beacon.hostname, hostname_.c_str(), sizeof(beacon.hostname) - 1);
     std::string ts_ip = tailscale_ip();
     std::strncpy(beacon.tailscale_ip, ts_ip.c_str(), sizeof(beacon.tailscale_ip) - 1);
 
-    for (const auto& iface : interfaces_) {
+    std::vector<NetworkInterfaceInfo> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        snapshot = interfaces_;
+    }
+
+    for (const auto& iface : snapshot) {
         if (iface.is_tailscale || iface.broadcast_ipv4.empty()) continue;
         sockaddr_in dst{};
         dst.sin_family = AF_INET;
@@ -273,9 +327,30 @@ void NetSender::maybe_send_discovery(uint64_t now_us) {
     }
 }
 
+void NetSender::maybe_send_keepalive(uint64_t now_us) {
+    if (sock_fd_ < 0) return;
+    sockaddr_in target{};
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (!has_peer_) return;
+        if (now_us - last_outbound_us_ < 1'000'000ULL) return;
+        last_outbound_us_ = now_us;
+        target = peer_addr_;
+    }
+    send_server_ack(target, 0);
+}
+
 bool NetSender::send_audio_packet(uint32_t seq_num, uint64_t tx_us, uint8_t flags,
                                   const uint8_t* payload, uint16_t payload_len) {
-    if (!has_peer_ || sock_fd_ < 0 || payload_len > kMaxPayloadBytes) return false;
+    if (sock_fd_ < 0 || payload_len > kMaxPayloadBytes) return false;
+
+    sockaddr_in target{};
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (!has_peer_) return false;
+        target = peer_addr_;
+        last_outbound_us_ = tx_us;
+    }
 
     uint8_t packet[sizeof(AudioPacketHeader) + kMaxPayloadBytes];
     AudioPacketHeader hdr{};
@@ -291,7 +366,7 @@ bool NetSender::send_audio_packet(uint32_t seq_num, uint64_t tx_us, uint8_t flag
     std::memcpy(packet + sizeof(hdr), payload, payload_len);
 
     ssize_t sent = sendto(sock_fd_, packet, sizeof(hdr) + payload_len, 0,
-                          reinterpret_cast<const sockaddr*>(&peer_addr_), sizeof(peer_addr_));
+                          reinterpret_cast<const sockaddr*>(&target), sizeof(target));
     return sent > 0;
 }
 

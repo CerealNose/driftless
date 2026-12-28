@@ -8,6 +8,31 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- **Unified Wire Protocol (`common/protocol.hpp`):** Shared single-source-of-truth header referenced by both PC and Android NDK CMake builds.
+- **PC Persistent Tokens & Private Discovery (`pc/`):**
+  - Persistent 64-bit session token stored in `~/.config/driftless/token` (`0600`) across reboots and tray restarts.
+  - `--rotate-token` CLI option and **Rotate Pairing Token** tray action.
+  - `--private` CLI option and **Private Mode (Hide Token on LAN)** tray toggle to omit the session token from LAN UDP broadcasts.
+  - **Copy Tailscale IP** button inside the tray QR pairing dialog.
+- **Android UX & Bluetooth Polish (`android/`):**
+  - Runtime `BLUETOOTH_CONNECT` permission prompt on Android 12+, dark edge-to-edge system bars, Tailscale Unrestricted-Battery onboarding tip, and surfaced LAN discovery bind errors.
+
+### Changed
+- **PC Background Network Thread:** Decoupled `NetSender` control/telemetry polling, LAN discovery beacons, and a 1-second keepalive heartbeat onto a dedicated thread so PipeWire sink silence cannot cause client timeouts.
+- **Unified Poor-Signal Detection:** Synchronized `POOR_SIGNAL` state from Android to PC via `TelemetryPacket` based on real packet loss (`>= 2.5%`), jitter (`>= 15 ms`), or repeated buffer underruns rather than normal Bluetooth A2DP burst trims.
+- **Click-Free Clock-Drift Compensation:** Updated `SpscPcmRingBuffer` to locate the quietest sample / nearest zero-crossing before skipping or duplicating a frame.
+- **Notification Rate-Limiting:** Throttled `AudioBridgeService` foreground notification updates to every 2.5 seconds (or immediately on state change).
+
+### Fixed
+- **Phone-Call AudioFocus Resume:** Tracked `pausedByAudioFocus` explicitly in `AudioBridgeService` so playback resumes reliably after `AUDIOFOCUS_LOSS_TRANSIENT`.
+- **Tray Pipe & Window Hygiene:** Drained `driftless-pc` `stderr` on a background thread and raised existing `PairingWindow` instances instead of opening duplicates.
+
+### Security
+- Rejected zero (`0`) session tokens on both `NetSender` and `NetReceiver` so unauthenticated audio/control packets are never accepted.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added
@@ -24,5 +49,6 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
   - Binary UDP Wire Protocol v1 specification (`PROTOCOL.md`).
   - MIT License (`LICENSE`, Copyright © 2026 Avik Goon), Usage Policy (`USAGE_POLICY.md`), SEO-friendly `README.md`, and `AGENTS.md`.
 
-[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/avik-goon/driftless/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/avik-goon/driftless/releases/tag/v1.0.0

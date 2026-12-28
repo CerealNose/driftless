@@ -32,7 +32,7 @@ When preparing any release `X.Y.Z`, update **all** of these locations in the sam
    - Update any versioned artifact examples (such as `driftless-pc_X.Y.Z_amd64.deb`) if referenced directly.
 
 ### 1.3 Wire Protocol Lockstep Rule
-- `pc/include/protocol.hpp`, `android/app/src/main/cpp/protocol.hpp`, and `PROTOCOL.md` **must remain in strict lockstep** for:
+- `common/protocol.hpp` and `PROTOCOL.md` **must remain in strict lockstep** for:
   - `kProtocolMagic` (`0x4C44`), `kProtocolVersion`, ports (`48500`, `48501`), and `kMaxPayloadBytes` (`1200`).
   - Packed struct layouts and `static_assert` sizes (`AudioPacketHeader`, `TelemetryPacket`, `DiscoveryBeacon`).
 - Any wire-breaking change requires incrementing `kProtocolVersion`, updating `PROTOCOL.md`, and performing a `MAJOR` release bump.
