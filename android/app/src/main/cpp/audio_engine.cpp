@@ -16,7 +16,19 @@ AudioEngine::~AudioEngine() {
 }
 
 void AudioEngine::set_target_buffer_ms(int ms) {
-    target_buffer_ms_.store(std::clamp(ms, 10, 30), std::memory_order_relaxed);
+    base_target_buffer_ms_.store(std::clamp(ms, 10, 30), std::memory_order_relaxed);
+    adaptive_bonus_ms_.store(0, std::memory_order_relaxed);
+}
+
+void AudioEngine::set_adaptive_bonus_ms(int bonus_ms) {
+    adaptive_bonus_ms_.store(std::clamp(bonus_ms, 0, max_adaptive_bonus_ms()),
+                             std::memory_order_relaxed);
+}
+
+int AudioEngine::target_buffer_ms() const {
+    return std::clamp(base_target_buffer_ms_.load(std::memory_order_relaxed) +
+                          adaptive_bonus_ms_.load(std::memory_order_relaxed),
+                      10, 45);
 }
 
 uint32_t AudioEngine::buffer_fill_ms() const {
@@ -24,7 +36,7 @@ uint32_t AudioEngine::buffer_fill_ms() const {
 }
 
 uint32_t AudioEngine::effective_hard_cap_frames() const {
-    int target_ms = target_buffer_ms_.load(std::memory_order_relaxed);
+    int target_ms = target_buffer_ms();
     uint32_t from_ms = static_cast<uint32_t>(((target_ms + 15) * kSampleRate) / 1000);
     uint32_t burst = static_cast<uint32_t>(std::max(192, frames_per_burst_.load(std::memory_order_relaxed)));
     // Allow at least 3 hardware/BT callbacks of headroom while remaining tightly bounded
@@ -118,7 +130,7 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* audioStrea
         return oboe::DataCallbackResult::Stop;
     }
 
-    int target_ms = target_buffer_ms_.load(std::memory_order_relaxed);
+    int target_ms = target_buffer_ms();
     uint32_t target_frames = static_cast<uint32_t>((target_ms * kSampleRate) / 1000);
     uint32_t hard_cap_frames = effective_hard_cap_frames();
 

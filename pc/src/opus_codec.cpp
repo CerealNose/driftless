@@ -55,20 +55,20 @@ void AdaptiveOpusEncoder::adapt_to_network(uint16_t loss_permille, uint16_t jitt
     bool want_fec = false;
     int loss_pct = static_cast<int>((loss_permille + 9) / 10);
 
-    if (loss_permille >= 25 || jitter_us >= 12000) {
+    if (loss_permille >= 25 || jitter_us >= 18000) {
         // Poor signal: aggressively reduce payload size + maximize FEC without adding frame delay
         target_bitrate = std::min(base_bitrate_bps_, 64000);
         want_fec = allow_fec_;
         good_streak_ = 0;
-    } else if (loss_permille >= 5 || jitter_us >= 5000) {
+    } else if (loss_permille >= 5 || jitter_us >= 8000) {
         // Mild congestion: preserve fullband music clarity while protecting against single drops
         target_bitrate = std::min(base_bitrate_bps_, 112000);
         want_fec = allow_fec_;
         good_streak_ = 0;
     } else {
-        // Clean link: slowly recover back to full quality after 8 consecutive clean reports (~2s)
+        // Clean link: slowly recover back to full quality after ~2s (200 x 10ms frames)
         good_streak_++;
-        if (good_streak_ >= 8) {
+        if (good_streak_ >= 200) {
             target_bitrate = base_bitrate_bps_;
             want_fec = false;
         } else {

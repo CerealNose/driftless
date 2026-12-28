@@ -23,6 +23,7 @@ struct LiveTelemetrySnapshot {
     uint32_t underruns = 0;
     uint32_t packets_rx = 0;
     uint32_t output_latency_ms_x10 = 0;
+    uint32_t target_buffer_ms = 15;
 };
 
 class NetReceiver {
@@ -63,6 +64,7 @@ private:
     std::atomic<uint32_t> loss_permille_{0};
     std::atomic<uint32_t> late_drops_total_{0};
     std::atomic<uint32_t> packets_rx_total_{0};
+    std::atomic<uint32_t> effective_target_ms_{15};
 };
 
 } // namespace driftless

@@ -143,13 +143,13 @@ fun HomeScreen(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = "Poor Connection — Lag Prevention Active",
+                                text = "Weak Connection — Auto-Compensating",
                                 color = DriftlessColors.Crimson,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                             )
                             Text(
-                                text = "Loss ${"%.1f".format(uiState.telemetry.lossPct)}% • Jitter ${"%.1f".format(uiState.telemetry.jitterMs)} ms. Dropping late packets instead of lagging. Move to 5 GHz Wi-Fi or check Tailscale direct link.",
+                                text = "Loss ${"%.1f".format(uiState.telemetry.lossPct)}% • Jitter ${"%.1f".format(uiState.telemetry.jitterMs)} ms. Adaptive buffer (${uiState.telemetry.targetBufferMs} ms) & Opus FEC active. Move closer to 5 GHz Wi-Fi if dropouts persist.",
                                 color = DriftlessColors.TextPrimary,
                                 fontSize = 12.sp,
                             )
@@ -222,9 +222,15 @@ fun HomeScreen(
                             value = "${"%.1f".format(uiState.telemetry.lossPct)}%",
                             modifier = Modifier.weight(1f),
                         )
+                        val effBuf = if (uiState.telemetry.connected) uiState.telemetry.targetBufferMs else targetBufferMs
+                        val bufLabel = if (effBuf > targetBufferMs) {
+                            "${uiState.telemetry.bufferFillMs}/${effBuf}ms*"
+                        } else {
+                            "${uiState.telemetry.bufferFillMs}/${targetBufferMs}ms"
+                        }
                         MetricTile(
                             label = "Buffer",
-                            value = "${uiState.telemetry.bufferFillMs}/${targetBufferMs}ms",
+                            value = bufLabel,
                             modifier = Modifier.weight(1f),
                         )
                     }

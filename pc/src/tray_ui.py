@@ -111,7 +111,7 @@ class DriftlessTrayApp:
         self.use_virtual_sink = True
         self.private_mode = False
         self.was_connected = False
-        self.poor_notified = False
+        self.conn_notif = None
         self.qr_win = None
 
         icon_theme = Gtk.IconTheme.get_default()
@@ -198,7 +198,6 @@ class DriftlessTrayApp:
             self.proc.kill()
         self.proc = None
         self.was_connected = False
-        self.poor_notified = False
         self.session_info = {}
         self.qr_item.set_sensitive(False)
         self.toggle_item.set_label("Start Audio Bridge")
@@ -239,6 +238,13 @@ class DriftlessTrayApp:
             self.status_item.set_label("Status: Stopped")
             self.qr_item.set_sensitive(False)
 
+    def _notify_connection(self, title: str, body: str):
+        if self.conn_notif is None:
+            self.conn_notif = Notify.Notification.new(title, body, "audio-headphones")
+        else:
+            self.conn_notif.update(title, body, "audio-headphones")
+        self.conn_notif.show()
+
     def _handle_event(self, data: dict):
         ev = data.get("event")
         if ev == "started":
@@ -252,40 +258,31 @@ class DriftlessTrayApp:
                 rtt = data.get("rtt_ms", 0.0)
                 loss = data.get("loss_pct", 0.0)
                 br = data.get("bitrate_kbps", 192)
+                fec = "+FEC" if data.get("fec") else ""
                 poor = data.get("poor_signal", False)
 
                 if not self.was_connected:
                     self.was_connected = True
-                    Notify.Notification.new(
+                    self._notify_connection(
                         "Driftless Connected",
                         f"Streaming audio to {data.get('client_ip')} via {net}",
-                        "audio-headphones",
-                    ).show()
+                    )
 
                 if poor:
                     self.status_item.set_label(
-                        f"POOR SIGNAL ({net}) | Loss {loss:.1f}% | RTT {rtt:.0f}ms"
+                        f"Weak Link ({net}) • RTT {rtt:.0f}ms • {br}k{fec} • Loss {loss:.1f}%"
                     )
-                    if not self.poor_notified:
-                        self.poor_notified = True
-                        Notify.Notification.new(
-                            "Driftless: Poor Connection",
-                            f"Dropping frames to prevent lag ({loss:.1f}% loss, {rtt:.0f}ms RTT).",
-                            "dialog-warning",
-                        ).show()
                 else:
-                    self.poor_notified = False
                     self.status_item.set_label(
-                        f"Live ({net}) • RTT {rtt:.0f}ms • {br}k • Loss {loss:.1f}%"
+                        f"Live ({net}) • RTT {rtt:.0f}ms • {br}k{fec} • Loss {loss:.1f}%"
                     )
             else:
                 if self.was_connected:
                     self.was_connected = False
-                    Notify.Notification.new(
+                    self._notify_connection(
                         "Driftless Disconnected",
                         "Phone disconnected from audio bridge.",
-                        "audio-headphones",
-                    ).show()
+                    )
                 self.status_item.set_label("Waiting for Android phone...")
 
     def on_toggle_bridge(self, _):

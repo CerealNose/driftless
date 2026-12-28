@@ -8,6 +8,12 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
+### Changed
+- **Silent PC Tray Signal Handling (`pc/src/tray_ui.py`):** Removed repeated `Driftless: Poor Connection` desktop notification popups (keeping link status inside the tray menu) and reused a single notification instance for connection state changes.
+- **Adaptive Jitter Buffer & Signal Hysteresis (`android/`, `pc/src/opus_codec.cpp`):** Added automatic jitter-buffer headroom scaling (up to `45 ms` during jitter/underruns, smoothly decaying back to user baseline via zero-crossing drift compensation when clean), startup grace + hysteresis for `POOR_SIGNAL`, and frame-accurate `2 s` (`200`-frame) recovery window in `AdaptiveOpusEncoder`.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added
@@ -49,6 +55,7 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
   - Binary UDP Wire Protocol v1 specification (`PROTOCOL.md`).
   - MIT License (`LICENSE`, Copyright © 2026 Avik Goon), Usage Policy (`USAGE_POLICY.md`), SEO-friendly `README.md`, and `AGENTS.md`.
 
-[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/avik-goon/driftless/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/avik-goon/driftless/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/avik-goon/driftless/releases/tag/v1.0.0

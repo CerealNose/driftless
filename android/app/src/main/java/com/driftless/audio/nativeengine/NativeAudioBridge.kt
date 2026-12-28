@@ -11,6 +11,7 @@ data class TelemetrySnapshot(
     val underruns: Long = 0,
     val packetsRx: Long = 0,
     val outputLatencyMs: Float = 0f,
+    val targetBufferMs: Int = 15,
 )
 
 object NativeAudioBridge {
@@ -34,7 +35,7 @@ object NativeAudioBridge {
     external fun nativeLastError(): String
 
     fun getTelemetry(): TelemetrySnapshot {
-        val arr = LongArray(10)
+        val arr = LongArray(11)
         nativeGetTelemetry(arr)
         return TelemetrySnapshot(
             connected = arr[0] == 1L,
@@ -47,6 +48,7 @@ object NativeAudioBridge {
             underruns = arr[7],
             packetsRx = arr[8],
             outputLatencyMs = arr[9] / 10f,
+            targetBufferMs = arr[10].toInt().coerceAtLeast(10),
         )
     }
 }

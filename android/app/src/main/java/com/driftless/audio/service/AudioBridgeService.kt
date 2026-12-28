@@ -211,9 +211,10 @@ class AudioBridgeService : Service() {
                 }
                 val snap = NativeAudioBridge.getTelemetry()
                 val curHeadset = ReadinessManager.getHeadsetStatus(this@AudioBridgeService)
+                val effBufMs = if (snap.connected) snap.targetBufferMs else _uiState.value.targetBufferMs
                 val msg = when {
                     !snap.connected -> "Connecting to $host..."
-                    snap.poorSignal -> "Poor signal (${"%.1f".format(snap.lossPct)}% loss) — Dropping stale frames"
+                    snap.poorSignal -> "Weak link (${"%.1f".format(snap.lossPct)}% loss) — Auto-buffer ${effBufMs}ms & FEC active"
                     else -> "Live • RTT ${"%.0f".format(snap.rttMs)} ms • Jitter ${"%.1f".format(snap.jitterMs)} ms"
                 }
                 _uiState.value = _uiState.value.copy(
@@ -381,7 +382,7 @@ class AudioBridgeService : Service() {
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_headset)
-            .setContentTitle(if (isPoor) "Driftless • Poor Signal Warning" else "Driftless Audio Bridge")
+            .setContentTitle(if (isPoor) "Driftless • Weak Link (Compensating)" else "Driftless Audio Bridge")
             .setContentText(statusText)
             .setContentIntent(openIntent)
             .setOngoing(true)

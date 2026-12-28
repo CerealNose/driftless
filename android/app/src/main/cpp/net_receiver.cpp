@@ -108,6 +108,8 @@ bool NetReceiver::start(const std::string& host_or_ip, uint16_t port, uint64_t s
     loss_permille_.store(0, std::memory_order_relaxed);
     late_drops_total_.store(0, std::memory_order_relaxed);
     packets_rx_total_.store(0, std::memory_order_relaxed);
+    effective_target_ms_.store(static_cast<uint32_t>(audio_engine_.target_buffer_ms()),
+                               std::memory_order_relaxed);
 
     running_.store(true, std::memory_order_release);
     rx_thread_ = std::thread(&NetReceiver::rx_loop, this);
@@ -134,10 +136,13 @@ void NetReceiver::stop() {
         decoder_ = nullptr;
     }
     connected_.store(false, std::memory_order_relaxed);
+    poor_signal_.store(false, std::memory_order_relaxed);
 }
 
 void NetReceiver::set_target_buffer_ms(int ms) {
     audio_engine_.set_target_buffer_ms(ms);
+    effective_target_ms_.store(static_cast<uint32_t>(audio_engine_.target_buffer_ms()),
+                               std::memory_order_relaxed);
 }
 
 void NetReceiver::send_control(uint8_t msg_type, uint32_t last_seq, uint64_t echo_tx_ts,
@@ -183,6 +188,11 @@ void NetReceiver::rx_loop() {
     uint64_t last_hello_us = 0;
     uint64_t last_telemetry_us = monotonic_now_us();
     uint64_t last_packet_us = 0;
+    uint64_t connected_since_us = 0;
+    uint64_t last_bonus_up_us = 0;
+    uint32_t clean_windows = 0;
+    uint32_t bad_signal_streak = 0;
+    uint32_t good_signal_streak = 0;
 
     // Immediate HELLO on connect
     send_control(kMsgHello, 0, 0, 0, 0, 0);
@@ -207,7 +217,9 @@ void NetReceiver::rx_loop() {
                     std::memcpy(&tp, rx_buf, sizeof(tp));
                     if (tp.magic == kProtocolMagic && tp.msg_type == kMsgServerAck &&
                         tp.session_token != 0 && tp.session_token == session_token_) {
-                        connected_.store(true, std::memory_order_relaxed);
+                        if (!connected_.exchange(true, std::memory_order_relaxed)) {
+                            connected_since_us = now_us;
+                        }
                         last_packet_us = now_us;
                         if (tp.echo_tx_timestamp_us > 0 && now_us >= tp.echo_tx_timestamp_us) {
                             uint64_t rtt = now_us - tp.echo_tx_timestamp_us;
@@ -231,7 +243,9 @@ void NetReceiver::rx_loop() {
                     continue;
                 }
 
-                connected_.store(true, std::memory_order_relaxed);
+                if (!connected_.exchange(true, std::memory_order_relaxed)) {
+                    connected_since_us = now_us;
+                }
                 last_packet_us = now_us;
                 last_tx_ts = hdr.tx_timestamp_us;
                 packets_rx_total_.fetch_add(1, std::memory_order_relaxed);
@@ -323,6 +337,14 @@ void NetReceiver::rx_loop() {
         } else {
             if (last_packet_us != 0 && (now_us - last_packet_us) > 5'000'000ULL) {
                 connected_.store(false, std::memory_order_relaxed);
+                poor_signal_.store(false, std::memory_order_relaxed);
+                audio_engine_.set_adaptive_bonus_ms(0);
+                effective_target_ms_.store(static_cast<uint32_t>(audio_engine_.target_buffer_ms()),
+                                           std::memory_order_relaxed);
+                connected_since_us = 0;
+                clean_windows = 0;
+                bad_signal_streak = 0;
+                good_signal_streak = 0;
                 have_seq = false;
                 send_control(kMsgHello, 0, 0, 0, 0, 0);
                 last_hello_us = now_us;
@@ -344,9 +366,54 @@ void NetReceiver::rx_loop() {
                 loss_permille_.store(cur_loss_permille, std::memory_order_relaxed);
                 jitter_ms_x10_.store(static_cast<uint32_t>(jitter_us / 100.0),
                                      std::memory_order_relaxed);
-                bool poor = (cur_loss_permille >= 25) || (jitter_us >= 15000.0) ||
-                            (underruns_window >= 2);
-                poor_signal_.store(poor, std::memory_order_relaxed);
+
+                // Ignore initial ~1.5s startup stabilization before adapting or flagging poor link
+                bool past_grace = (connected_since_us != 0) &&
+                                  (now_us - connected_since_us >= 1'500'000ULL);
+                int cur_bonus = audio_engine_.adaptive_bonus_ms();
+                int max_bonus = audio_engine_.max_adaptive_bonus_ms();
+                int eff_target = audio_engine_.target_buffer_ms();
+
+                if (past_grace) {
+                    double jitter_threshold_us = std::max(10000.0, static_cast<double>(eff_target) * 750.0);
+                    if (underruns_window > 0 || jitter_us >= jitter_threshold_us) {
+                        clean_windows = 0;
+                        if (cur_bonus < max_bonus && (now_us - last_bonus_up_us >= 500'000ULL)) {
+                            cur_bonus = std::min(max_bonus, cur_bonus + 5);
+                            audio_engine_.set_adaptive_bonus_ms(cur_bonus);
+                            last_bonus_up_us = now_us;
+                        }
+                    } else if (underruns_window == 0 && cur_loss_permille < 5 && jitter_us < 7000.0) {
+                        clean_windows++;
+                        if (cur_bonus > 0 && clean_windows >= 40 && ((clean_windows - 40) % 8 == 0)) {
+                            cur_bonus = std::max(0, cur_bonus - 1);
+                            audio_engine_.set_adaptive_bonus_ms(cur_bonus);
+                        }
+                    } else {
+                        clean_windows = 0;
+                    }
+                }
+                effective_target_ms_.store(static_cast<uint32_t>(audio_engine_.target_buffer_ms()),
+                                           std::memory_order_relaxed);
+
+                // Hysteresis: only raise poor_signal on sustained degradation (1s+), clear after 3s clean
+                bool bad_window = past_grace &&
+                                  ((cur_loss_permille >= 25) ||
+                                   (jitter_us >= 20000.0) ||
+                                   (underruns_window >= 2 && cur_bonus >= std::min(max_bonus, 15)));
+                if (bad_window) {
+                    bad_signal_streak++;
+                    good_signal_streak = 0;
+                    if (bad_signal_streak >= 4) {
+                        poor_signal_.store(true, std::memory_order_relaxed);
+                    }
+                } else {
+                    bad_signal_streak = 0;
+                    good_signal_streak++;
+                    if (good_signal_streak >= 12) {
+                        poor_signal_.store(false, std::memory_order_relaxed);
+                    }
+                }
 
                 send_control(kMsgTelemetry, expected_seq > 0 ? expected_seq - 1 : 0, last_tx_ts,
                              cur_loss_permille, jit_div10, drops_u16);
@@ -372,6 +439,7 @@ LiveTelemetrySnapshot NetReceiver::snapshot() const {
     s.underruns = audio_engine_.underrun_count();
     s.packets_rx = packets_rx_total_.load(std::memory_order_relaxed);
     s.output_latency_ms_x10 = static_cast<uint32_t>(audio_engine_.output_latency_ms() * 10.0);
+    s.target_buffer_ms = effective_target_ms_.load(std::memory_order_relaxed);
     return s;
 }
 

@@ -60,8 +60,10 @@ Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeSetTargetBufferMs(
 JNIEXPORT void JNICALL
 Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeGetTelemetry(JNIEnv* env, jobject,
                                                                            jlongArray outArray) {
-    if (!outArray || env->GetArrayLength(outArray) < 10) return;
-    jlong vals[10]{};
+    if (!outArray) return;
+    jsize len = env->GetArrayLength(outArray);
+    if (len < 10) return;
+    jlong vals[11]{};
     {
         std::lock_guard<std::mutex> lock(g_engine_mutex);
         if (g_receiver) {
@@ -76,9 +78,10 @@ Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeGetTelemetry(JNIEn
             vals[7] = s.underruns;
             vals[8] = s.packets_rx;
             vals[9] = s.output_latency_ms_x10;
+            vals[10] = s.target_buffer_ms;
         }
     }
-    env->SetLongArrayRegion(outArray, 0, 10, vals);
+    env->SetLongArrayRegion(outArray, 0, len >= 11 ? 11 : 10, vals);
 }
 
 JNIEXPORT jstring JNICALL
