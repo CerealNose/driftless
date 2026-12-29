@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
                 var targetBufferMs by remember { mutableIntStateOf(HostStore.loadTargetBufferMs(this)) }
                 var micEnabled by remember { mutableStateOf(false) }
                 var micMuted by remember { mutableStateOf(false) }
+                var micBoostMode by remember { mutableIntStateOf(HostStore.loadMicBoostMode(this)) }
                 var savedHosts by remember { mutableStateOf(HostStore.loadHosts(this)) }
 
                 val applyMicToggle: (Boolean) -> Unit = { wantOn ->
@@ -186,6 +187,7 @@ class MainActivity : ComponentActivity() {
                     targetBufferMs = targetBufferMs,
                     micEnabled = if (uiState.running) uiState.micEnabled else micEnabled,
                     micMuted = if (uiState.running) uiState.micMuted else micMuted,
+                    micBoostMode = if (uiState.running) uiState.micBoostMode else micBoostMode,
                     onHostIpChange = { hostIp = it },
                     onPortChange = { portText = it.filter(Char::isDigit) },
                     onTokenChange = { raw ->
@@ -217,6 +219,18 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     },
+                    onMicBoostChange = { mode ->
+                        micBoostMode = mode
+                        HostStore.saveMicBoostMode(this, mode)
+                        if (uiState.running) {
+                            startService(
+                                Intent(this, AudioBridgeService::class.java).apply {
+                                    action = AudioBridgeService.ACTION_SET_MIC_BOOST
+                                    putExtra(AudioBridgeService.EXTRA_MIC_BOOST, mode)
+                                }
+                            )
+                        }
+                    },
                     onConnectToggle = {
                         if (uiState.running) {
                             startService(
@@ -235,6 +249,7 @@ class MainActivity : ComponentActivity() {
                                 putExtra(AudioBridgeService.EXTRA_BUFFER_MS, targetBufferMs)
                                 putExtra(AudioBridgeService.EXTRA_MIC_ENABLED, micEnabled)
                                 putExtra(AudioBridgeService.EXTRA_MIC_MUTED, micMuted)
+                                putExtra(AudioBridgeService.EXTRA_MIC_BOOST, micBoostMode)
                             }
                             ContextCompat.startForegroundService(this, intent)
                         }

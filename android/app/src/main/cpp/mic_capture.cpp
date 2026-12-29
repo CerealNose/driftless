@@ -28,6 +28,10 @@ void MicCapture::set_muted(bool muted) {
     }
 }
 
+void MicCapture::set_boost_mode(int mode) {
+    boost_mode_.store(std::clamp(mode, 0, 2), std::memory_order_relaxed);
+}
+
 bool MicCapture::start(int sock_fd, uint64_t session_token, int builtin_mic_device_id,
                        std::string& error_out) {
     stop();
@@ -56,6 +60,7 @@ bool MicCapture::start(int sock_fd, uint64_t session_token, int builtin_mic_devi
     builtin_mic_device_id_ = builtin_mic_device_id;
     accum_len_ = 0;
     seq_num_ = 1;
+    dsp_.init(boost_mode_.load(std::memory_order_relaxed));
     discontinuity_.store(true, std::memory_order_relaxed);
     level_pct_.store(0, std::memory_order_relaxed);
     running_.store(true, std::memory_order_release);
@@ -105,8 +110,8 @@ bool MicCapture::open_and_start_stream(std::string& error_out) {
         return builder.openStream(stream_);
     };
 
-    // Never use VoiceCommunication here: keeps Bluetooth headphones in A2DP Stereo
-    oboe::Result res = try_open(oboe::InputPreset::Unprocessed);
+    // Use VoiceRecognition for clean desk-distance preamp/AGC while keeping BT headphones in A2DP Stereo
+    oboe::Result res = try_open(oboe::InputPreset::VoiceRecognition);
     if (res != oboe::Result::OK || !stream_) {
         res = try_open(oboe::InputPreset::Generic);
     }
@@ -146,13 +151,10 @@ oboe::DataCallbackResult MicCapture::onAudioReady(oboe::AudioStream*, void* audi
     const int16_t* samples = static_cast<const int16_t*>(audioData);
     int32_t offset = 0;
 
-    int32_t peak = 0;
-    for (int32_t i = 0; i < numFrames; ++i) {
-        int32_t v = std::abs(static_cast<int32_t>(samples[i]));
-        if (v > peak) peak = v;
+    int desired_mode = boost_mode_.load(std::memory_order_relaxed);
+    if (desired_mode != dsp_.mode()) {
+        dsp_.set_mode(desired_mode);
     }
-    uint32_t pct = static_cast<uint32_t>(std::min(100, (peak * 100) / 24000));
-    level_pct_.store(pct, std::memory_order_relaxed);
 
     uint8_t packet[sizeof(AudioPacketHeader) + kMaxPayloadBytes];
     while (offset < numFrames) {
@@ -163,6 +165,16 @@ oboe::DataCallbackResult MicCapture::onAudioReady(oboe::AudioStream*, void* audi
         offset += static_cast<int32_t>(take);
 
         if (accum_len_ == kFrameSamples) {
+            dsp_.process_inplace(accum_buf_, kFrameSamples);
+
+            int32_t peak = 0;
+            for (uint32_t i = 0; i < kFrameSamples; ++i) {
+                int32_t v = std::abs(static_cast<int32_t>(accum_buf_[i]));
+                if (v > peak) peak = v;
+            }
+            uint32_t pct = static_cast<uint32_t>(std::min(100, (peak * 100) / 28000));
+            level_pct_.store(pct, std::memory_order_relaxed);
+
             int encoded = opus_encode(encoder_, accum_buf_, static_cast<int>(kFrameSamples),
                                       packet + sizeof(AudioPacketHeader), kMaxPayloadBytes);
             if (encoded > 0) {

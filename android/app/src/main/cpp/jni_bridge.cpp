@@ -81,6 +81,16 @@ Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeSetMicMuted(JNIEnv
 }
 
 JNIEXPORT void JNICALL
+Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeSetMicBoostMode(JNIEnv*, jobject,
+                                                                              jint mode) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    if (!g_receiver) {
+        g_receiver = std::make_unique<driftless::NetReceiver>();
+    }
+    g_receiver->set_mic_boost_mode(static_cast<int>(mode));
+}
+
+JNIEXPORT void JNICALL
 Java_com_driftless_audio_nativeengine_NativeAudioBridge_nativeGetTelemetry(JNIEnv* env, jobject,
                                                                            jlongArray outArray) {
     if (!outArray) return;

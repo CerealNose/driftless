@@ -37,6 +37,8 @@ object NativeAudioBridge {
 
     external fun nativeSetMicMuted(muted: Boolean)
 
+    external fun nativeSetMicBoostMode(mode: Int)
+
     private external fun nativeGetTelemetry(outArray: LongArray)
 
     external fun nativeLastError(): String

@@ -91,6 +91,7 @@ void print_usage() {
               << "  --no-virtual-sink     Tap current speaker monitor instead of muting PC speakers\n"
               << "  --no-mic              Disable virtual PC microphone (Driftless_Phone_Mic)\n"
               << "  --mic-default         Set Driftless_Phone_Mic as system default input source\n"
+              << "  --mic-gain <pct>      Virtual mic source volume 50..250% (default: 100)\n"
               << "  --no-fec              Disable Opus In-Band FEC on poor connections\n"
               << "  --json-status         Emit machine-readable JSON telemetry every 500 ms\n"
               << "  --help                Show this help\n";
@@ -109,6 +110,7 @@ int main(int argc, char** argv) {
     bool use_virtual_sink = true;
     bool enable_mic = true;
     bool mic_default = false;
+    int mic_gain_pct = 100;
     bool allow_fec = true;
     bool json_status = false;
 
@@ -133,6 +135,8 @@ int main(int argc, char** argv) {
             enable_mic = false;
         } else if (arg == "--mic-default") {
             mic_default = true;
+        } else if (arg == "--mic-gain" && i + 1 < argc) {
+            mic_gain_pct = std::stoi(argv[++i]);
         } else if (arg == "--no-fec") {
             allow_fec = false;
         } else if (arg == "--json-status") {
@@ -180,7 +184,7 @@ int main(int argc, char** argv) {
 
     driftless::PulseMic virtual_mic;
     if (enable_mic) {
-        if (virtual_mic.start(mic_default, err)) {
+        if (virtual_mic.start(mic_default, mic_gain_pct, err)) {
             sender.set_mic_callback([&virtual_mic](uint32_t seq, uint8_t flags,
                                                    const uint8_t* data, uint16_t len) {
                 virtual_mic.push_opus_frame(seq, flags, data, len);

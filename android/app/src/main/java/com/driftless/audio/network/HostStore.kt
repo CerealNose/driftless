@@ -20,6 +20,7 @@ object HostStore {
     private const val KEY_LAST_PORT = "last_port"
     private const val KEY_LAST_TOKEN = "last_token"
     private const val KEY_BUFFER_MS = "target_buffer_ms"
+    private const val KEY_MIC_BOOST = "mic_boost_mode"
 
     fun parsePairingUri(raw: String): SavedHost? {
         val trimmed = raw.trim()
@@ -69,6 +70,18 @@ object HostStore {
     fun saveTargetBufferMs(context: Context, ms: Int) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putInt(KEY_BUFFER_MS, ms.coerceIn(10, 30))
+            .apply()
+    }
+
+    fun loadMicBoostMode(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_MIC_BOOST, 1)
+            .coerceIn(0, 2)
+    }
+
+    fun saveMicBoostMode(context: Context, mode: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_MIC_BOOST, mode.coerceIn(0, 2))
             .apply()
     }
 

@@ -8,6 +8,18 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-29
+
+### Added
+- **Real-Time Vocal Boost DSP Pipeline (`android/app/src/main/cpp/voice_dsp.hpp`):**
+  - Added a 5-stage zero-latency C++20 vocal processor on `48 kHz` mono phone-mic frames: `95 Hz` 2nd-order Butterworth high-pass filter, `3 kHz` presence boost EQ, `-44 dBFS` downward expander noise gate, speech-gated adaptive AGC + broadcast compressor, and `-1.0 dBFS` brickwall limiter.
+  - Added live-switchable **Natural**, **Clear** (default), and **Far-Field** vocal boost chips in the Android **Phone Mic → PC** card (persisted in `HostStore`).
+- **PC Mic Gain Trim (`pc/`):** Added `--mic-gain <pct>` (`50..250%`, default `100%`) CLI option to adjust `Driftless_Mic` PulseAudio/PipeWire source volume directly.
+
+### Changed
+- **Android Mic Input Preset (`mic_capture.cpp`):** Switched from `InputPreset::Unprocessed` to `InputPreset::VoiceRecognition` (with `Generic` fallback and explicit `TYPE_BUILTIN_MIC` device binding) so desk-distance speech gets clean hardware preamp/AGC while Bluetooth headphones remain in **A2DP stereo**.
+- **Post-DSP Input Meter:** Updated `level_pct_` to reflect post-DSP vocal output amplitude.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
@@ -64,7 +76,8 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
   - Binary UDP Wire Protocol v1 specification (`PROTOCOL.md`).
   - MIT License (`LICENSE`, Copyright © 2026 Avik Goon), Usage Policy (`USAGE_POLICY.md`), SEO-friendly `README.md`, and `AGENTS.md`.
 
-[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/avik-goon/driftless/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/avik-goon/driftless/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/avik-goon/driftless/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/avik-goon/driftless/compare/v1.0.0...v1.1.0

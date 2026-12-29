@@ -22,7 +22,7 @@ public:
     PulseMic(const PulseMic&) = delete;
     PulseMic& operator=(const PulseMic&) = delete;
 
-    bool start(bool set_as_default_source, std::string& error_out);
+    bool start(bool set_as_default_source, int mic_gain_pct, std::string& error_out);
     void stop();
 
     // Called from NetSender control thread when kFlagMicUplink packets arrive.
@@ -35,7 +35,7 @@ public:
     static void cleanup_stale_virtual_mics();
 
 private:
-    bool setup_virtual_mic(bool set_as_default_source, std::string& error_out);
+    bool setup_virtual_mic(bool set_as_default_source, int mic_gain_pct, std::string& error_out);
     void teardown_virtual_mic();
     void play_loop();
 

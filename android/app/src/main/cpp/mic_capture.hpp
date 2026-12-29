@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol.hpp"
+#include "voice_dsp.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -24,6 +25,7 @@ public:
                std::string& error_out);
     void stop();
     void set_muted(bool muted);
+    void set_boost_mode(int mode);
 
     bool is_running() const { return running_.load(std::memory_order_acquire); }
     bool is_muted() const { return muted_.load(std::memory_order_relaxed); }
@@ -48,6 +50,8 @@ private:
     std::atomic<bool> muted_{false};
     std::atomic<bool> discontinuity_{true};
     std::atomic<uint32_t> level_pct_{0};
+    std::atomic<int> boost_mode_{1};
+    VoiceDsp dsp_;
 
     // Accumulation buffer for exact 480-sample (10 ms) Opus frames
     int16_t accum_buf_[kFrameSamples]{};

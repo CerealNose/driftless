@@ -162,6 +162,10 @@ void NetReceiver::set_mic_muted(bool muted) {
     mic_capture_.set_muted(muted);
 }
 
+void NetReceiver::set_mic_boost_mode(int mode) {
+    mic_capture_.set_boost_mode(mode);
+}
+
 void NetReceiver::send_control(uint8_t msg_type, uint32_t last_seq, uint64_t echo_tx_ts,
                                uint16_t loss_permille, uint16_t jitter_us_div10,
                                uint16_t late_drops) {

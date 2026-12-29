@@ -65,12 +65,14 @@ fun HomeScreen(
     targetBufferMs: Int,
     micEnabled: Boolean,
     micMuted: Boolean,
+    micBoostMode: Int,
     onHostIpChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onBufferMsChange: (Int) -> Unit,
     onMicToggle: (Boolean) -> Unit,
     onMicMuteToggle: () -> Unit,
+    onMicBoostChange: (Int) -> Unit,
     onConnectToggle: () -> Unit,
     onScanQr: () -> Unit,
     onSelectHostPreset: (ip: String, port: Int, token: String) -> Unit,
@@ -473,6 +475,23 @@ fun HomeScreen(
                             )
                             OutlinedButton(onClick = onMicMuteToggle) {
                                 Text(if (micMuted) "Unmute" else "Mute", fontSize = 12.sp)
+                            }
+                        }
+                        Text(
+                            text = "Vocal Boost (HPF + Presence + AGC + Limiter)",
+                            fontSize = 11.sp,
+                            color = DriftlessColors.TextMuted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(0 to "Natural", 1 to "Clear", 2 to "Far-Field").forEach { (mode, lbl) ->
+                                FilterChip(
+                                    selected = micBoostMode == mode,
+                                    onClick = { onMicBoostChange(mode) },
+                                    label = { Text(lbl, fontSize = 11.sp) },
+                                )
                             }
                         }
                     }

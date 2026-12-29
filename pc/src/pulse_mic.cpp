@@ -120,7 +120,8 @@ void PulseMic::cleanup_stale_virtual_mics() {
     }
 }
 
-bool PulseMic::setup_virtual_mic(bool set_as_default_source, std::string& error_out) {
+bool PulseMic::setup_virtual_mic(bool set_as_default_source, int mic_gain_pct,
+                                 std::string& error_out) {
     cleanup_stale_virtual_mics();
 
     if (set_as_default_source) {
@@ -154,6 +155,12 @@ bool PulseMic::setup_virtual_mic(bool set_as_default_source, std::string& error_
     }
 
     source_name_ = "Driftless_Mic";
+    if (mic_gain_pct != 100) {
+        int clamped = std::clamp(mic_gain_pct, 50, 250);
+        std::string vol_cmd = "pactl set-source-volume Driftless_Mic " +
+                              std::to_string(clamped) + "% >/dev/null 2>&1";
+        if (std::system(vol_cmd.c_str()) != 0) {}
+    }
     if (set_as_default_source) {
         if (std::system("pactl set-default-source Driftless_Mic >/dev/null 2>&1") != 0) {}
     }
@@ -179,7 +186,7 @@ void PulseMic::teardown_virtual_mic() {
     }
 }
 
-bool PulseMic::start(bool set_as_default_source, std::string& error_out) {
+bool PulseMic::start(bool set_as_default_source, int mic_gain_pct, std::string& error_out) {
     stop();
 
 #if !DRIFTLESS_USE_PULSE_HEADERS
@@ -207,7 +214,7 @@ bool PulseMic::start(bool set_as_default_source, std::string& error_out) {
         return false;
     }
 
-    if (!setup_virtual_mic(set_as_default_source, error_out)) {
+    if (!setup_virtual_mic(set_as_default_source, mic_gain_pct, error_out)) {
         stop();
         return false;
     }

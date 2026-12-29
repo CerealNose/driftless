@@ -46,6 +46,7 @@ data class BridgeUiState(
     val targetBufferMs: Int = 15,
     val micEnabled: Boolean = false,
     val micMuted: Boolean = false,
+    val micBoostMode: Int = 1,
     val statusMessage: String = "Idle",
     val errorMessage: String? = null,
     val telemetry: TelemetrySnapshot = TelemetrySnapshot(),
@@ -60,6 +61,7 @@ class AudioBridgeService : Service() {
         const val ACTION_UPDATE_BUFFER = "com.driftless.audio.UPDATE_BUFFER"
         const val ACTION_SET_MIC = "com.driftless.audio.SET_MIC"
         const val ACTION_TOGGLE_MIC_MUTE = "com.driftless.audio.TOGGLE_MIC_MUTE"
+        const val ACTION_SET_MIC_BOOST = "com.driftless.audio.SET_MIC_BOOST"
 
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
@@ -67,6 +69,7 @@ class AudioBridgeService : Service() {
         const val EXTRA_BUFFER_MS = "buffer_ms"
         const val EXTRA_MIC_ENABLED = "mic_enabled"
         const val EXTRA_MIC_MUTED = "mic_muted"
+        const val EXTRA_MIC_BOOST = "mic_boost"
 
         private const val CHANNEL_ID = "driftless_audio_bridge"
         private const val NOTIFICATION_ID = 4850
@@ -124,6 +127,7 @@ class AudioBridgeService : Service() {
                     } else {
                         if (st.micEnabled && ReadinessManager.isRecordAudioGranted(this)) {
                             val micId = ReadinessManager.getBuiltinMicDeviceId(this)
+                            NativeAudioBridge.nativeSetMicBoostMode(st.micBoostMode)
                             NativeAudioBridge.nativeSetMicEnabled(true, micId)
                             NativeAudioBridge.nativeSetMicMuted(st.micMuted)
                         }
@@ -169,6 +173,11 @@ class AudioBridgeService : Service() {
                     applyMicState(true, !st.micMuted)
                 }
             }
+            ACTION_SET_MIC_BOOST -> {
+                val mode = intent.getIntExtra(EXTRA_MIC_BOOST, 1).coerceIn(0, 2)
+                NativeAudioBridge.nativeSetMicBoostMode(mode)
+                _uiState.value = _uiState.value.copy(micBoostMode = mode)
+            }
             ACTION_START -> {
                 val host = intent.getStringExtra(EXTRA_HOST)?.trim().orEmpty()
                 val port = intent.getIntExtra(EXTRA_PORT, 48500)
@@ -176,8 +185,9 @@ class AudioBridgeService : Service() {
                 val bufferMs = intent.getIntExtra(EXTRA_BUFFER_MS, 15).coerceIn(10, 30)
                 val micEnabled = intent.getBooleanExtra(EXTRA_MIC_ENABLED, false)
                 val micMuted = intent.getBooleanExtra(EXTRA_MIC_MUTED, false)
+                val micBoost = intent.getIntExtra(EXTRA_MIC_BOOST, 1).coerceIn(0, 2)
                 if (host.isNotBlank()) {
-                    startBridge(host, port, token, bufferMs, micEnabled, micMuted)
+                    startBridge(host, port, token, bufferMs, micEnabled, micMuted, micBoost)
                 }
             }
         }
@@ -209,6 +219,7 @@ class AudioBridgeService : Service() {
         bufferMs: Int,
         wantMic: Boolean,
         micMuted: Boolean,
+        micBoost: Int,
     ) {
         lastTokenHex = tokenHex
         val headset = ReadinessManager.getHeadsetStatus(this)
@@ -223,6 +234,7 @@ class AudioBridgeService : Service() {
         requestAudioFocus()
         registerNoisyReceiver()
 
+        NativeAudioBridge.nativeSetMicBoostMode(micBoost)
         val started = NativeAudioBridge.nativeStart(host, port, tokenHex, bufferMs)
         if (!started) {
             val err = NativeAudioBridge.nativeLastError().ifBlank { "Failed to start audio engine" }
@@ -256,6 +268,7 @@ class AudioBridgeService : Service() {
             targetBufferMs = bufferMs,
             micEnabled = micActive,
             micMuted = micMuted,
+            micBoostMode = micBoost,
             statusMessage = "Waiting for PC audio ($host)...",
             errorMessage = micNotice,
             headset = headset,

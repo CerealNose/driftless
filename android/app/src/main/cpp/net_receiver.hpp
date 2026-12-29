@@ -42,6 +42,7 @@ public:
 
     bool set_mic_enabled(bool enabled, int builtin_mic_device_id, std::string& error_out);
     void set_mic_muted(bool muted);
+    void set_mic_boost_mode(int mode);
 
     LiveTelemetrySnapshot snapshot() const;
     std::string last_error() const { return last_error_; }
