@@ -1,0 +1,57 @@
+name: Bug Report
+description: Report a crash, audio dropout, PipeWire/PulseAudio issue, or Android playback problem
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please fill in the environment details below so we can reproduce it quickly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Driftless Version
+      description: e.g. v1.2.1 (.deb / APK / built from commit)
+      placeholder: "v1.2.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: audio_server
+    attributes:
+      label: Linux Audio Server & Distro
+      options:
+        - Ubuntu / Debian (PipeWire / pipewire-pulse)
+        - Ubuntu / Debian (PulseAudio)
+        - Other Linux Distro (PipeWire)
+        - Other Linux Distro (PulseAudio)
+    validations:
+      required: true
+  - type: input
+    id: android_device
+    attributes:
+      label: Android Device & OS Version
+      description: e.g. Pixel 7 / Android 15, Samsung S23 / Android 14
+      placeholder: "Device model / Android version"
+  - type: dropdown
+    id: network
+    attributes:
+      label: Connection Mode
+      options:
+        - Local Wi-Fi (LAN)
+        - Tailscale (100.x.y.z)
+        - Both / Switching between Wi-Fi and Tailscale
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Steps to Reproduce & Logs / CLI Output
+      description: Include `driftless-pc --json-status` or `pactl info` output if relevant (redact your session token!).
+      render: text

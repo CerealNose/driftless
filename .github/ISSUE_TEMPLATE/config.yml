@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Usage Policy & Security Guidelines
+    url: https://github.com/avik-goon/driftless/blob/main/USAGE_POLICY.md
+    about: Check firewall ports (48500/48501), Tailscale tips, and responsible-use guidelines.
+  - name: Contributing Guide
+    url: https://github.com/avik-goon/driftless/blob/main/CONTRIBUTING.md
+    about: Local build instructions and pull request guidelines.

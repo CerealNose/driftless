@@ -1,0 +1,36 @@
+name: Feature Request
+description: Propose a new feature, packaging target, or platform port
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: What would you like Driftless to support?
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Use Case / Motivation
+      description: What problem does this solve (e.g. packaging for Arch/Fedora, Windows sender, latency telemetry UI)?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component Area
+      options:
+        - Linux PC Daemon (pc/)
+        - GTK System Tray (tray_ui.py)
+        - Android App / NDK (android/)
+        - Wire Protocol (common/protocol.hpp & PROTOCOL.md)
+        - Packaging / Distro Support (.deb, AUR, Flatpak, RPM)
+        - Documentation
+  - type: checkboxes
+    id: willing_to_pr
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to work on a pull request for this feature

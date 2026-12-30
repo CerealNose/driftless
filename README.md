@@ -1,6 +1,7 @@
 # Driftless — Zero-Lag Wi-Fi & Tailscale PC-to-Android Audio Bridge
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/avik-goon/driftless/actions/workflows/ci.yml/badge.svg)](https://github.com/avik-goon/driftless/actions/workflows/ci.yml)
 [![Release: v1.2.1](https://img.shields.io/badge/Release-v1.2.1-0EA5E9)](https://github.com/avik-goon/driftless/releases)
 [![Platform: Ubuntu & Debian](https://img.shields.io/badge/Linux-Ubuntu%20%7C%20Debian-E95420?logo=ubuntu&logoColor=white)](pc/)
 [![Platform: Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-3DDC84?logo=android&logoColor=white)](android/)
@@ -30,6 +31,7 @@ Grab the prebuilt installers directly from [**GitHub Releases (`v1.2.1`)**](http
 
 - [Download Latest Release (`v1.2.1`)](#download-latest-release-v121)
 - [Why Driftless?](#why-driftless)
+- [How Driftless Compares](#how-driftless-compares)
 - [Key Features](#key-features)
 - [How It Works (Architecture & Protocol)](#how-it-works-architecture--protocol)
 - [Quick Start](#quick-start)
@@ -38,6 +40,7 @@ Grab the prebuilt installers directly from [**GitHub Releases (`v1.2.1`)**](http
 - [Pairing & Everyday Usage](#pairing--everyday-usage)
 - [CLI Reference (`driftless-pc`)](#cli-reference-driftless-pc)
 - [Project Structure](#project-structure)
+- [Contributing & Community](#contributing--community)
 - [Open Source License, Releases & Usage Policy](#open-source-license-releases--usage-policy)
 - [FAQ & Troubleshooting](#faq--troubleshooting)
 - [Author & Acknowledgments](#author--acknowledgments)
@@ -47,9 +50,22 @@ Grab the prebuilt installers directly from [**GitHub Releases (`v1.2.1`)**](http
 ## Why Driftless?
 
 - **Fix Linux Bluetooth headaches:** Skip Linux BlueZ codec dropouts, profile switching bugs, and short PC Bluetooth range by letting your Android phone handle Bluetooth / BLE headphone output.
+- **Bidirectional audio without mono HFP degradation:** Stream your phone's built-in microphone back to Linux as a PipeWire/PulseAudio virtual mic (`Driftless_Phone_Mic`) with a 5-stage **Vocal Boost DSP** pipeline (`Natural` / `Clear` / `Far-Field`) while your Bluetooth headphones stay in high-quality **A2DP stereo**.
 - **No audio drift over time:** Traditional TCP or large-buffer audio streamers accumulate seconds of delay after a Wi-Fi hiccup. Driftless enforces a **hard latency ceiling (`target_buffer_ms + 10 ms`)** and discards late packets so voice, gaming, and video stay in sync.
 - **Works anywhere with Tailscale:** Every UDP datagram is capped at **1,230 bytes** to fit cleanly inside a standard **1,280-byte Tailscale / IPv6 MTU** with zero IP fragmentation.
 - **Zero cloud, zero telemetry:** Pure peer-to-peer local UDP audio with no accounts, no cloud relays, and no Google Play Services required.
+
+---
+
+## How Driftless Compares
+
+| Capability | **Driftless** | Linux BlueZ (Direct BT) | AudioRelay | PulseDroid (Raw TCP) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Open Source (MIT) & Zero Telemetry** | Yes | Yes | Closed-source | Yes |
+| **Drop-Over-Delay (`<= 25 ms` cap)** | Yes (Opus PLC + ring buffer) | Codec/distance dependent | Adaptive | Accumulates TCP lag |
+| **Tailscale / WireGuard MTU-Safe (`<= 1,230 B`)** | Yes (zero fragmentation) | N/A (BT radio range) | Manual IP | Unbounded TCP |
+| **Phone Mic → PC while keeping A2DP Stereo** | Yes (`Driftless_Phone_Mic` + DSP) | Drops to mono HFP/SCO | Paid / Pro tier | No |
+| **Linux Virtual Sink + `.deb` + System Tray** | Yes (`pipewire-pulse` / PulseAudio) | Native OS | Desktop app | Manual `pactl` |
 
 ---
 
@@ -243,12 +259,25 @@ driftless/
 │       ├── cpp/                # Oboe/AAudio engine, Opus decoder, ring buffer, UDP receiver, JNI
 │       └── java/com/driftless/audio/  # Compose UI, Foreground Service, QR pairing, permissions
 ├── PROTOCOL.md                 # Binary UDP wire protocol v1 & adaptive latency specification
+├── CONTRIBUTING.md             # Contributor setup, PR checklist & starter areas
+├── SECURITY.md                 # Vulnerability reporting & UDP/Tailscale security model
 ├── LICENSE                     # MIT License (Copyright © 2026 Avik Goon)
 ├── USAGE_POLICY.md             # Responsible use, security, privacy & third-party policy
 ├── CHANGELOG.md                # Release history (Semantic Versioning)
 ├── AGENTS.md                   # AI agent instructions & release version maintenance rules
 └── README.md                   # Project documentation
 ```
+
+---
+
+## Contributing & Community
+
+Contributions of all sizes are welcome—from bug reports and Wayland/KDE testing to Arch/Fedora packaging, Windows/macOS sender ports, and Compose UI enhancements:
+
+- **Developer Guide:** Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for PC/Android build steps and PR guidelines.
+- **Starter Tasks:** Browse [`good first issue`](https://github.com/avik-goon/driftless/labels/good%20first%20issue) and [`help wanted`](https://github.com/avik-goon/driftless/labels/help%20wanted) issues.
+- **Bug Reports & Ideas:** Open an issue using our [Issue Templates](https://github.com/avik-goon/driftless/issues/new/choose).
+- **Security:** See [`SECURITY.md`](SECURITY.md) before disclosing protocol or token-handling vulnerabilities.
 
 ---
 

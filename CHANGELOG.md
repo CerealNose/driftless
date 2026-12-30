@@ -8,6 +8,10 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
 
 ## [Unreleased]
 
+### Added
+- **Community & CI Infrastructure:** Added `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates (`.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`), and GitHub Actions CI (`.github/workflows/ci.yml`) building both Linux PC (`.deb`) and Android targets.
+- **README SEO & Feature Comparison:** Added CI badge, comparison table, bidirectional Phone Mic → PC (`Driftless_Phone_Mic`) highlights, and contributor links.
+
 ## [1.2.1] - 2026-12-29
 
 ### Added
