@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Driftless" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.Driftless" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/driftless_window_bg</item>
+    </style>
+    <color name="driftless_window_bg">#0E0D15</color>
 </resources>

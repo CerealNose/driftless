@@ -8,9 +8,16 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
 ### Added
 - **Community & CI Infrastructure:** Added `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue/PR templates (`.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`), and GitHub Actions CI (`.github/workflows/ci.yml`) building both Linux PC (`.deb`) and Android targets.
 - **README SEO & Feature Comparison:** Added CI badge, comparison table, bidirectional Phone Mic → PC (`Driftless_Phone_Mic`) highlights, and contributor links.
+
+### Changed
+- **Android UI/UX Revamp & Adaptive Launcher Icon (`android/`):**
+  - Updated `Theme.kt`, `HomeScreen.kt`, `OnboardingChecklist.kt`, and added `AudioVisualizers.kt` with an obsidian-violet tonal palette, fixed top header (with animated equalizer and expandable readiness drawer), fixed bottom `"Connect Audio Bridge"` capsule CTA dock, unified PC cards with inline `LAN`/`TS` route switching, live-mode endpoint collapsing, borderless tonal input wells, latency micro-copy, and reactive `Canvas` mic VU spectrum.
+  - Replaced legacy square launcher icon with API 26+ adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`, and `66dp`-safe `ic_launcher_foreground.xml`) so launchers no longer pad the icon with a white background.
 
 ## [1.2.1] - 2026-12-29
 
@@ -80,7 +87,8 @@ Release versioning rules for contributors and AI agents are defined in [`AGENTS.
   - Binary UDP Wire Protocol v1 specification (`PROTOCOL.md`).
   - MIT License (`LICENSE`, Copyright © 2026 Avik Goon), Usage Policy (`USAGE_POLICY.md`), SEO-friendly `README.md`, and `AGENTS.md`.
 
-[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/avik-goon/driftless/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/avik-goon/driftless/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/avik-goon/driftless/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/avik-goon/driftless/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/avik-goon/driftless/compare/v1.1.0...v1.1.1
