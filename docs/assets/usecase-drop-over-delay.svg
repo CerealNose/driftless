@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 270" width="860" height="270" role="img" aria-label="Driftless Drop-Over-Delay: Sub-25ms Lip-Sync Over Wi-Fi and Tailscale">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1220"/>
+      <stop offset="100%" stop-color="#131B2E"/>
+    </linearGradient>
+    <linearGradient id="bufFill" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="1" y="1" width="858" height="268" rx="16" fill="#0B1220" stroke="#24324D" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="24" y="33" fill="#F8FAFC" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="14.5" font-weight="700">
+    Use Case 2 · Lip-Sync Media, Tailscale &amp; Hearing Aids (Drop-Over-Delay)
+  </text>
+  <rect x="656" y="15" width="180" height="24" rx="12" fill="#172554" stroke="#38BDF8" stroke-opacity="0.55"/>
+  <text x="746" y="31" text-anchor="middle" fill="#7DD3FC" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" font-weight="600">MTU &lt;= 1,230 B · Zero Drift</text>
+
+  <!-- Step 1: Adaptive Sender -->
+  <rect x="24" y="54" width="212" height="160" rx="12" fill="#131E35" stroke="#2D3E60" stroke-width="1.2"/>
+  <text x="40" y="78" fill="#38BDF8" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700">1. ADAPTIVE SENDER</text>
+  <text x="40" y="98" fill="#CBD5E1" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5">10 ms Opus Stereo Frames</text>
+  <rect x="40" y="112" width="180" height="32" rx="7" fill="#0F172A" stroke="#334155"/>
+  <text x="130" y="132" text-anchor="middle" fill="#7DD3FC" font-family="DejaVu Sans Mono, monospace" font-size="10.5">192 → 128 → 96 → 64k</text>
+  <text x="40" y="164" fill="#94A3B8" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10">Fits inside 1,280 B Tailscale</text>
+  <text x="40" y="180" fill="#94A3B8" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10">WireGuard MTU (no split)</text>
+  <text x="40" y="199" fill="#A78BFA" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" font-weight="600">+ In-Band FEC on jitter</text>
+
+  <!-- Step 2: Wi-Fi / Tailscale Network Lane -->
+  <rect x="256" y="54" width="276" height="160" rx="12" fill="#111A2E" stroke="#24324D" stroke-dasharray="4 4"/>
+  <text x="394" y="78" text-anchor="middle" fill="#CBD5E1" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700">2. WI-FI / TAILSCALE JITTER</text>
+
+  <!-- Normal packet track -->
+  <line x1="274" y1="118" x2="514" y2="118" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+  <text x="394" y="103" text-anchor="middle" fill="#6EE7B7" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10">On-Time Packet (seq #42)</text>
+  <rect x="274" y="111" width="22" height="14" rx="4" fill="#34D399">
+    <animate attributeName="x" values="274;492" dur="1.6s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.9;1" dur="1.6s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- Late packet track -->
+  <line x1="274" y1="166" x2="514" y2="166" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+  <text x="394" y="150" text-anchor="middle" fill="#FDA4AF" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10">Stale / Late Packet → Discarded</text>
+  <rect x="274" y="159" width="22" height="14" rx="4" fill="#FB7185">
+    <animate attributeName="x" values="274;412;412" keyTimes="0;0.65;1" dur="2.2s" repeatCount="indefinite"/>
+    <animate attributeName="y" values="159;159;184" keyTimes="0;0.65;1" dur="2.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.1;0.68;1" dur="2.2s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- Drop X marker -->
+  <g transform="translate(428,166)">
+    <circle cx="0" cy="0" r="10" fill="#4C0519" stroke="#FB7185" stroke-width="1.5">
+      <animate attributeName="opacity" values="0.25;1;0.25" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <path d="M-4,-4 L4,4 M4,-4 L-4,4" stroke="#FDA4AF" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <text x="444" y="199" fill="#FDA4AF" font-family="DejaVu Sans Mono, monospace" font-size="9.5" font-weight="700">DROP + PLC</text>
+
+  <!-- Step 3: Android Hard-Capped Ring Buffer -->
+  <rect x="552" y="54" width="284" height="160" rx="12" fill="#131E35" stroke="#2D3E60" stroke-width="1.2"/>
+  <text x="570" y="78" fill="#34D399" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" font-weight="700">3. HARD-CAPPED RING BUFFER</text>
+  <text x="570" y="98" fill="#94A3B8" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5">Target: 10–30 ms (Never builds lag)</text>
+
+  <!-- Animated Latency Meter -->
+  <rect x="570" y="114" width="248" height="22" rx="6" fill="#0F172A" stroke="#334155"/>
+  <rect x="572" y="116" width="110" height="18" rx="4" fill="#38BDF8">
+    <animate attributeName="width" values="90;132;96;118;90" dur="2.4s" repeatCount="indefinite"/>
+  </rect>
+  <line x1="744" y1="110" x2="744" y2="140" stroke="#FB7185" stroke-width="2" stroke-dasharray="3 2"/>
+  <text x="752" y="129" fill="#FDA4AF" font-family="DejaVu Sans Mono, monospace" font-size="9.5" font-weight="700">CAP</text>
+
+  <!-- Output targets -->
+  <rect x="570" y="150" width="248" height="48" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.35"/>
+  <text x="582" y="170" fill="#E2E8F0" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" font-weight="600">Oboe / AAudio → Lip-Synced Out</text>
+  <text x="582" y="186" fill="#7DD3FC" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5">Movies · Gaming · ASHA / LE Hearing Aids</text>
+
+  <!-- Footer -->
+  <rect x="24" y="226" width="812" height="28" rx="8" fill="#131E35"/>
+  <text x="430" y="244" text-anchor="middle" fill="#94A3B8" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11">
+    Unlike TCP audio streams that fall seconds behind after a Wi-Fi blip, Driftless drops stale frames and stays real-time.
+  </text>
+</svg>

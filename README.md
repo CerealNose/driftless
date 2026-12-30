@@ -8,9 +8,9 @@
 [![Audio: Opus 48kHz](https://img.shields.io/badge/Audio-Opus%2010ms%20%7C%20Drop--Over--Delay-6C47FF)](PROTOCOL.md)
 [![Author: Avik Goon](https://img.shields.io/badge/Author-Avik%20Goon-1F2937)](https://github.com/avik-goon/driftless)
 
-**Stream Ubuntu & Debian Linux PC audio to your Android phone over Wi-Fi or Tailscale with sub-25 ms latency—so your phone acts as a reliable wireless audio receiver for your Bluetooth & BLE headphones.**
+**An open-source AudioRelay alternative for Linux: stream Ubuntu & Debian PipeWire/PulseAudio sound to your Android phone over Wi-Fi or Tailscale with sub-25 ms latency—and use your phone as a wireless microphone without dropping Bluetooth headphones into mono HFP.**
 
-Driftless replaces flaky Linux Bluetooth A2DP/HFP stacks and range limits with a custom **C++20 + Opus + Oboe/AAudio** binary UDP bridge built around a strict **Drop-Over-Delay** policy: stale packets are dropped immediately instead of building up audio lag.
+Driftless replaces flaky Linux Bluetooth stacks, broken audio jacks, and range limits with a custom **C++20 + Opus + Oboe/AAudio** binary UDP bridge built around a strict **Drop-Over-Delay** policy: stale packets are dropped immediately instead of building up audio lag.
 
 ---
 
@@ -31,6 +31,7 @@ Grab the prebuilt installers directly from [**GitHub Releases (`v1.3.0`)**](http
 
 - [Download Latest Release (`v1.3.0`)](#download-latest-release-v130)
 - [Why Driftless?](#why-driftless)
+- [Use Cases & Problems Solved](#use-cases--problems-solved)
 - [How Driftless Compares](#how-driftless-compares)
 - [Key Features](#key-features)
 - [How It Works (Architecture & Protocol)](#how-it-works-architecture--protocol)
@@ -54,6 +55,32 @@ Grab the prebuilt installers directly from [**GitHub Releases (`v1.3.0`)**](http
 - **No audio drift over time:** Traditional TCP or large-buffer audio streamers accumulate seconds of delay after a Wi-Fi hiccup. Driftless enforces a **hard latency ceiling (`target_buffer_ms + 10 ms`)** and discards late packets so voice, gaming, and video stay in sync.
 - **Works anywhere with Tailscale:** Every UDP datagram is capped at **1,230 bytes** to fit cleanly inside a standard **1,280-byte Tailscale / IPv6 MTU** with zero IP fragmentation.
 - **Zero cloud, zero telemetry:** Pure peer-to-peer local UDP audio with no accounts, no cloud relays, and no Google Play Services required.
+
+---
+
+## Use Cases & Problems Solved
+
+### Fix Linux Bluetooth Mono HFP Audio on Discord, Meet, Zoom & OBS
+
+On Linux, activating a Bluetooth headset mic forces **A2DP stereo** down into muffled **mono HFP/SCO**. Driftless solves this by keeping your headphones locked to **A2DP stereo** on your Android phone while streaming your phone's built-in microphone back to Linux as `Driftless_Phone_Mic` with a 5-stage **Vocal Boost DSP** (`Natural`, `Clear`, `Far-Field`)—ideal as a low-latency wireless mic for **OBS Studio**, **Discord**, **Google Meet**, or **co-op gaming**.
+
+![Bidirectional A2DP Stereo and Phone Mic Animation](docs/assets/usecase-a2dp-mic.svg)
+
+### Lip-Sync Movies, Gaming, Tailscale Remote Audio & Hearing Aids (ASHA / LE Audio)
+
+- **Sub-25 ms lip-sync:** Unlike TCP streams that fall seconds behind after a Wi-Fi blip, Driftless caps its jitter buffer (`10–30 ms`) and drops late frames immediately with **Opus PLC**.
+- **Tailscale & remote Linux boxes:** Datagrams stay `<= 1,230` bytes to fit cleanly inside Tailscale's `1,280`-byte WireGuard MTU with zero fragmentation.
+- **Hearing-aid bridge:** Route Ubuntu/Debian audio through your Android phone's native **ASHA** or **LE Audio** hearing-aid pipeline without experimental Linux BlueZ tweaks.
+
+![Drop-Over-Delay and Tailscale MTU Animation](docs/assets/usecase-drop-over-delay.svg)
+
+### Rescue Broken Audio Jacks, Quiet Rooms & Spare Android Phones
+
+- **Broken 3.5 mm jack or no-Bluetooth desktop:** Offload audio digitally over Wi-Fi to your phone's DAC, USB-C dongle, or Bluetooth earbuds—and stop re-pairing earbuds between PC and phone.
+- **Late-night listening:** The default virtual sink mutes PC speakers automatically (or pass `--no-virtual-sink` to listen on PC + phone together).
+- **Zero-Play-Services wireless DAC:** Repurpose any spare **Android 8.0+** phone via offline QR pairing to drive wired IEMs, studio headphones, or bookshelf speakers.
+
+![Hardware Rescue, Virtual Sink, and Spare-Phone Wireless DAC Animation](docs/assets/usecase-rescue-dac.svg)
 
 ---
 
@@ -249,6 +276,7 @@ Usage: driftless-pc [options]
 ```text
 driftless/
 ├── common/                     # Shared binary UDP wire protocol header (protocol.hpp)
+├── docs/assets/                # Animated SMIL SVG use-case diagrams for README
 ├── pc/                         # Linux PC sender (C++20 + GTK3 tray)
 │   ├── include/                # Opus encoder, PulseAudio capture, UDP sender headers
 │   ├── src/                    # Daemon (main.cpp) and GTK3 system tray (tray_ui.py)
