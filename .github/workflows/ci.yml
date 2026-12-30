@@ -49,6 +49,15 @@ jobs:
           name: driftless-pc-deb
           path: pc/dist/driftless-pc_*.deb
 
+  windows-build:
+    name: Windows WASAPI sender
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S pc -B build -A x64
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+
   android-build:
     name: Android (Compose + NDK C++20)
     runs-on: ubuntu-latest

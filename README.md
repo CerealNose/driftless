@@ -10,6 +10,8 @@
 
 **An open-source AudioRelay alternative for Linux: stream Ubuntu & Debian PipeWire/PulseAudio sound to your Android phone over Wi-Fi or Tailscale with sub-25 ms latency—and use your phone as a wireless microphone without dropping Bluetooth headphones into mono HFP.**
 
+**Windows 10/11:** [Build and pair the WASAPI playback sender](docs/windows.md) with the same Android app. The tray and microphone instructions below apply to Linux.
+
 Driftless replaces flaky Linux Bluetooth stacks, broken audio jacks, and range limits with a custom **C++20 + Opus + Oboe/AAudio** binary UDP bridge built around a strict **Drop-Over-Delay** policy: stale packets are dropped immediately instead of building up audio lag.
 
 ---
